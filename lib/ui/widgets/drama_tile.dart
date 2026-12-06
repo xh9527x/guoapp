@@ -8,9 +8,9 @@ import '../app_scope.dart';
 import '../theme/motion.dart';
 import '../theme/app_theme.dart';
 import 'cover_image.dart';
+import 'draggable_title_text.dart';
 import 'focus_ring.dart';
 import 'label_fit.dart';
-import 'marquee_text.dart';
 import 'motion/motion_widgets.dart';
 import 'translated_text.dart';
 
@@ -145,17 +145,19 @@ Widget _line(BuildContext context, String text, TextStyle style, int lines) =>
       ),
     );
 
-/// 标题行：单行，超长横向滚动。
-Widget _marqueeLine(BuildContext context, String text, TextStyle style) =>
-    Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: SizedBox(
-        height:
-            MediaQuery.textScalerOf(context).scale(style.fontSize!) *
-            style.height!,
-        child: MarqueeText(text, style: style),
-      ),
-    );
+/// 标题行：单行，超长可手动横向拖动。
+Widget _draggableTitleLine(
+  BuildContext context,
+  String text,
+  TextStyle style,
+) => Padding(
+  padding: const EdgeInsets.symmetric(horizontal: 2),
+  child: SizedBox(
+    height:
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!,
+    child: DraggableTitleText(text, style: style),
+  ),
+);
 
 class DramaTile extends StatelessWidget {
   const DramaTile({
@@ -248,7 +250,7 @@ class DramaTile extends StatelessWidget {
     caption: [
       const SizedBox(height: 9),
       if (subtitle case final subtitle?) ...[
-        _marqueeLine(
+        _draggableTitleLine(
           context,
           drama.title,
           titleStyle(context, watched: watched),
@@ -261,7 +263,7 @@ class DramaTile extends StatelessWidget {
           builder: (translation) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _marqueeLine(
+              _draggableTitleLine(
                 context,
                 drama.title,
                 titleStyle(context, watched: watched),
@@ -273,7 +275,7 @@ class DramaTile extends StatelessWidget {
           placeholder: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _marqueeLine(
+              _draggableTitleLine(
                 context,
                 drama.title,
                 titleStyle(context, watched: watched),
