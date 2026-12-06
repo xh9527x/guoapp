@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
 import '../../drama_feed.dart';
+import '../../grid_layout.dart';
 import '../../models.dart';
 import '../app_scope.dart';
 import '../theme/motion.dart';
@@ -21,17 +22,21 @@ import 'motion/motion_widgets.dart';
   return (columns, gap, (progress ? 22.0 : 24.0) * ratio);
 }
 
-(int, double, double) _gridLayoutFor(FormFactor form, double width) =>
-    switch (form) {
-      FormFactor.phone => (3, 10.0, 22.0),
-      FormFactor.television => (
-        ((width + 20) / 120).floor().clamp(3, 8),
-        20.0,
-        24.0,
-      ),
-      FormFactor.window => _desktopGrid(width),
-      FormFactor.pad => ((width / 180).floor().clamp(4, 9), 18.0, 22.0),
-    };
+(int, double, double) _gridLayoutFor(
+  FormFactor form,
+  double width, {
+  int? columns,
+}) => switch (form) {
+  // 列数只在手机端可调，平板/电视/桌面沿用按宽自适应。
+  FormFactor.phone => (columns ?? 3, 10.0, 22.0),
+  FormFactor.television => (
+    ((width + 20) / 120).floor().clamp(3, 8),
+    20.0,
+    24.0,
+  ),
+  FormFactor.window => _desktopGrid(width),
+  FormFactor.pad => ((width / 180).floor().clamp(4, 9), 18.0, 22.0),
+};
 
 (int, double, double) _posterGridLayoutFor(FormFactor form, double width) =>
     switch (form) {
@@ -41,22 +46,38 @@ import 'motion/motion_widgets.dart';
       FormFactor.pad => (((width + 16) / 136).floor().clamp(1, 99), 16.0, 20.0),
     };
 
-(int, double, double) _gridLayout(BuildContext context, double width) =>
-    _gridLayoutFor(AppScope.formFactorOf(context), width);
+(int, double, double) _gridLayout(
+  BuildContext context,
+  double width, {
+  int? columns,
+}) => _gridLayoutFor(AppScope.formFactorOf(context), width, columns: columns);
 
-double dramaTileWidth(BuildContext context, double width) {
-  final (columns, spacing, _) = _gridLayout(context, width);
-  return (width - (columns - 1) * spacing) / columns;
+double dramaTileWidth(BuildContext context, double width, {int? columns}) {
+  final (count, spacing, _) = _gridLayout(context, width, columns: columns);
+  return (width - (count - 1) * spacing) / count;
 }
 
-SliverGridDelegate dramaGridDelegate(BuildContext context, double width) {
-  final (columns, spacing, runSpacing) = _gridLayout(context, width);
-  final tile = dramaTileWidth(context, width);
+SliverGridDelegate dramaGridDelegate(
+  BuildContext context,
+  double width, {
+  GridLayout? layout,
+  double coverAspect = 2 / 3,
+}) {
+  final (columns, spacing, runSpacing) = _gridLayout(
+    context,
+    width,
+    columns: layout?.columns,
+  );
+  final tile = dramaTileWidth(context, width, columns: layout?.columns);
   return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: columns,
     crossAxisSpacing: spacing,
     mainAxisSpacing: runSpacing,
-    mainAxisExtent: DramaTile.extentFor(context, tile),
+    mainAxisExtent: DramaTile.extentFor(
+      context,
+      tile,
+      coverAspect: coverAspect,
+    ),
   );
 }
 
@@ -71,17 +92,23 @@ class AdaptivePosterGridDelegate extends SliverGridDelegate {
     required this.television,
     this.dramaTile = false,
     this.columnsRef,
+    this.layout,
+    this.coverAspect = 2 / 3,
   });
 
   factory AdaptivePosterGridDelegate.drama(
     BuildContext context, {
     GridColumnsRef? columnsRef,
+    GridLayout? layout,
+    double coverAspect = 2 / 3,
   }) => AdaptivePosterGridDelegate(
     formFactor: AppScope.formFactorOf(context),
     textScaler: MediaQuery.textScalerOf(context),
     television: AppScope.of(context).television,
     dramaTile: true,
     columnsRef: columnsRef,
+    layout: layout,
+    coverAspect: coverAspect,
   );
 
   factory AdaptivePosterGridDelegate.progress(
@@ -100,12 +127,14 @@ class AdaptivePosterGridDelegate extends SliverGridDelegate {
   final bool television;
   final bool dramaTile;
   final GridColumnsRef? columnsRef;
+  final GridLayout? layout;
+  final double coverAspect;
 
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) {
     final width = constraints.crossAxisExtent;
     final (columns, spacing, runSpacing) = dramaTile
-        ? _gridLayoutFor(formFactor, width)
+        ? _gridLayoutFor(formFactor, width, columns: layout?.columns)
         : _posterGridLayoutFor(formFactor, width);
     columnsRef?.value = columns;
     final usableWidth = math.max(0.0, width - spacing * (columns - 1));
@@ -115,6 +144,7 @@ class AdaptivePosterGridDelegate extends SliverGridDelegate {
             tileWidth,
             textScaler: textScaler,
             television: television,
+            coverAspect: coverAspect,
           )
         : ProgressPoster.extentForMetrics(
             tileWidth,
@@ -136,7 +166,9 @@ class AdaptivePosterGridDelegate extends SliverGridDelegate {
       oldDelegate.formFactor != formFactor ||
       oldDelegate.textScaler != textScaler ||
       oldDelegate.television != television ||
-      oldDelegate.dramaTile != dramaTile;
+      oldDelegate.dramaTile != dramaTile ||
+      oldDelegate.layout?.columns != layout?.columns ||
+      oldDelegate.coverAspect != coverAspect;
 }
 
 KeyEventResult wrapGridRow(int index, int columns, int count, KeyEvent event) {
@@ -168,6 +200,8 @@ class DramaSliverGrid extends StatefulWidget {
     this.entered,
     this.showScore = false,
     this.exploreBlur = false,
+    this.layout,
+    this.coverAspect = 2 / 3,
   });
   final bool exploreBlur;
   final List<Drama> items;
@@ -178,6 +212,8 @@ class DramaSliverGrid extends StatefulWidget {
   final bool autofocus;
   final Set<Object>? entered;
   final bool showScore;
+  final GridLayout? layout;
+  final double coverAspect;
 
   @override
   State<DramaSliverGrid> createState() => _DramaSliverGridState();
@@ -191,6 +227,8 @@ class _DramaSliverGridState extends State<DramaSliverGrid> {
     gridDelegate: AdaptivePosterGridDelegate.drama(
       context,
       columnsRef: _columns,
+      layout: widget.layout,
+      coverAspect: widget.coverAspect,
     ),
     itemCount: widget.items.length,
     itemBuilder: (context, index) {
@@ -208,6 +246,8 @@ class _DramaSliverGridState extends State<DramaSliverGrid> {
           autofocus: widget.autofocus && index == 0,
           showScore: widget.showScore,
           exploreBlur: widget.exploreBlur,
+          coverFit: widget.layout?.coverFit ?? CoverFit.crop,
+          coverAspect: widget.coverAspect,
           onTap: () => widget.onOpen(drama),
           onMore: widget.onMore == null ? null : () => widget.onMore!(drama),
         ),
@@ -364,8 +404,15 @@ class FeedFooter extends StatelessWidget {
 }
 
 class DramaGridSkeleton extends StatefulWidget {
-  const DramaGridSkeleton({super.key, required this.padding});
+  const DramaGridSkeleton({
+    super.key,
+    required this.padding,
+    this.layout,
+    this.coverAspect = 2 / 3,
+  });
   final EdgeInsets padding;
+  final GridLayout? layout;
+  final double coverAspect;
 
   @override
   State<DramaGridSkeleton> createState() => _DramaGridSkeletonState();
@@ -408,10 +455,15 @@ class _DramaGridSkeletonState extends State<DramaGridSkeleton>
         builder: (context, constraints) {
           final padding = widget.padding;
           final width = constraints.maxWidth - padding.horizontal;
-          final (columns, _, runSpacing) = _gridLayout(context, width);
+          final (columns, _, runSpacing) = _gridLayout(
+            context,
+            width,
+            columns: widget.layout?.columns,
+          );
           final extent = DramaTile.extentFor(
             context,
-            dramaTileWidth(context, width),
+            dramaTileWidth(context, width, columns: widget.layout?.columns),
+            coverAspect: widget.coverAspect,
           );
           final rows = constraints.hasBoundedHeight
               ? ((constraints.maxHeight - padding.vertical) /
@@ -426,7 +478,12 @@ class _DramaGridSkeletonState extends State<DramaGridSkeleton>
               primary: false,
               physics: const NeverScrollableScrollPhysics(),
               padding: padding,
-              gridDelegate: dramaGridDelegate(context, width),
+              gridDelegate: dramaGridDelegate(
+                context,
+                width,
+                layout: widget.layout,
+                coverAspect: widget.coverAspect,
+              ),
               itemCount: rows * columns,
               itemBuilder: (context, _) => _SkeletonTile(fill: fill),
             ),
