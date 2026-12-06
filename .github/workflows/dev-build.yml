@@ -1,8 +1,11 @@
-# 开发分支构建：推分支即触发，打 debug 包，只留 Artifacts，不发 Release。
+# 开发分支构建：推分支即触发，打 release 包，只留 Artifacts，不发 Release。
 # 与 build.yml（发布流水线）分开：不要求 main 分支、不升版、
-# 不需要签名 Secrets、不拉取内置模块。
+# 不需要签名 Secrets（无 release key 时 release 构建用 debug 签名）、
+# 不拉取内置模块。
 # 注意：workflow_dispatch 只能触发默认分支已有的工作流，
 # 所以这里用 push 触发——推 list-ui 分支即构建，不动 main。
+# 2026-12-06：debug 包 103 MB（kernel_blob.bin 115 MB 未编译 + 调试引擎），
+# 改 release：AOT 编译 + R8 混淆，体积应回落到正常水平。
 name: Dev build
 
 on:
@@ -17,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  android-debug:
+  android-release:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -48,10 +51,10 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart analyze lib test
         continue-on-error: true
-      - run: flutter build apk --debug --split-per-abi --target-platform android-arm64
+      - run: flutter build apk --release --split-per-abi --target-platform android-arm64
       - uses: actions/upload-artifact@v4
         with:
-          name: android-debug
-          path: build/app/outputs/flutter-apk/*-debug.apk
+          name: android-release
+          path: build/app/outputs/flutter-apk/*-release.apk
           if-no-files-found: error
           retention-days: 14
