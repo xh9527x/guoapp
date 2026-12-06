@@ -8,6 +8,7 @@ import 'app_language.dart';
 import 'diary_service.dart';
 import 'download_preferences.dart';
 import 'follow_state.dart';
+import 'grid_layout.dart';
 import 'local_files.dart';
 import 'local_profiles.dart';
 import 'local_snapshot.dart';
@@ -619,6 +620,21 @@ class LocalStore extends ChangeNotifier {
 
   List<String> get sourceOrder =>
       _list(_settings['sourceOrder']).whereType<String>().toList();
+
+  /// 每站源的列表布局（列数 + 封面比例），默认 3 列、16:9。
+  GridLayout gridLayoutFor(String source) =>
+      GridLayout.fromJson(_map(_settings['gridLayouts'])[source]);
+
+  Future<void> setGridLayout(String source, GridLayout layout) {
+    if (!validSourceId(source)) {
+      return Future.error(StateError(tr('站源无效')));
+    }
+    final layouts = {
+      ..._map(_settings['gridLayouts']),
+      source: layout.toJson(),
+    };
+    return _setting('gridLayouts', layouts);
+  }
 
   Future<void> setSourceOrder(List<String> order) {
     if (order.any((id) => !validSourceId(id))) {
@@ -1503,8 +1519,7 @@ class LocalStore extends ChangeNotifier {
           if (!_sameDrama(merged, favorite)) {
             (favorites ??= Map.of(_favorites))[drama.id] = merged;
           }
-          final previousState =
-              states?[drama.id] ?? _followStates[drama.id]!;
+          final previousState = states?[drama.id] ?? _followStates[drama.id]!;
           final nextState = previousState.observe(merged);
           if (!_sameFollowState(nextState, previousState)) {
             (states ??= Map.of(_followStates))[drama.id] = nextState;

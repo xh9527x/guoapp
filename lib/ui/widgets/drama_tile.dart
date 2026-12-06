@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
+import '../../grid_layout.dart';
 import '../../models.dart';
 import '../app_scope.dart';
 import '../theme/motion.dart';
 import 'cover_image.dart';
 import 'focus_ring.dart';
 import 'label_fit.dart';
+import 'marquee_text.dart';
 import 'motion/motion_widgets.dart';
 import 'translated_text.dart';
 
@@ -23,6 +25,7 @@ class _PosterButton extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.checked,
+    this.coverAspect = 2 / 3,
   });
   final Widget cover;
   final List<Widget> caption;
@@ -32,6 +35,7 @@ class _PosterButton extends StatefulWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final bool? checked;
+  final double coverAspect;
 
   @override
   State<_PosterButton> createState() => _PosterButtonState();
@@ -93,7 +97,7 @@ class _PosterButtonState extends State<_PosterButton> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AspectRatio(aspectRatio: 2 / 3, child: poster),
+          AspectRatio(aspectRatio: widget.coverAspect, child: poster),
           ...widget.caption,
         ],
       ),
@@ -139,6 +143,18 @@ Widget _line(BuildContext context, String text, TextStyle style, int lines) =>
       ),
     );
 
+/// 标题行：单行，超长横向滚动。
+Widget _marqueeLine(BuildContext context, String text, TextStyle style) =>
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: SizedBox(
+        height:
+            MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+            style.height!,
+        child: MarqueeText(text, style: style),
+      ),
+    );
+
 class DramaTile extends StatelessWidget {
   const DramaTile({
     super.key,
@@ -152,6 +168,8 @@ class DramaTile extends StatelessWidget {
     this.showScore = false,
     this.exploreBlur = false,
     this.watched = false,
+    this.coverFit = CoverFit.crop,
+    this.coverAspect = 2 / 3,
   });
   final Drama drama;
   final VoidCallback onTap;
@@ -163,6 +181,8 @@ class DramaTile extends StatelessWidget {
   final VoidCallback? onMore;
   final FocusNode? focusNode;
   final bool autofocus;
+  final CoverFit coverFit;
+  final double coverAspect;
 
   static TextStyle titleStyle(BuildContext context, {bool watched = false}) =>
       TextStyle(
@@ -178,31 +198,38 @@ class DramaTile extends StatelessWidget {
     color: Theme.of(context).colorScheme.onSurfaceVariant,
   );
 
-  static double extentFor(BuildContext context, double width) =>
-      extentForMetrics(
-        width,
-        textScaler: MediaQuery.textScalerOf(context),
-        television: AppScope.of(context).television,
-      );
+  static double extentFor(
+    BuildContext context,
+    double width, {
+    double coverAspect = 2 / 3,
+  }) => extentForMetrics(
+    width,
+    textScaler: MediaQuery.textScalerOf(context),
+    television: AppScope.of(context).television,
+    coverAspect: coverAspect,
+  );
 
   static double extentForMetrics(
     double width, {
     required TextScaler textScaler,
     required bool television,
+    double coverAspect = 2 / 3,
   }) {
-    final title = textScaler.scale(television ? 15 : 14) * 1.3 * 2;
+    final title = textScaler.scale(television ? 15 : 14) * 1.3;
     final subtitle = textScaler.scale(television ? 13 : 12) * 1.3;
-    return (width * 1.5 + 9 + title + 4 + subtitle).ceilToDouble();
+    return (width / coverAspect + 9 + title + 4 + subtitle).ceilToDouble();
   }
 
   @override
   Widget build(BuildContext context) => _PosterButton(
+    coverAspect: coverAspect,
     cover: DramaCover(
       drama: drama,
       radius: _coverRadius,
       rank: rank,
       showScore: showScore,
       exploreBlur: exploreBlur,
+      fit: boxFitFor(coverFit),
     ),
     label: [
       if (rank != null) tr('第{0}名', [rank]),
@@ -219,7 +246,11 @@ class DramaTile extends StatelessWidget {
     caption: [
       const SizedBox(height: 9),
       if (subtitle case final subtitle?) ...[
-        _line(context, drama.title, titleStyle(context, watched: watched), 2),
+        _marqueeLine(
+          context,
+          drama.title,
+          titleStyle(context, watched: watched),
+        ),
         const SizedBox(height: 4),
         _line(context, subtitle, subtitleStyle(context), 1),
       ] else
@@ -228,24 +259,22 @@ class DramaTile extends StatelessWidget {
           builder: (translation) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _line(
+              _marqueeLine(
                 context,
                 drama.title,
                 titleStyle(context, watched: watched),
-                1,
               ),
               const SizedBox(height: 4),
-              _line(context, translation, subtitleStyle(context), 2),
+              _line(context, translation, subtitleStyle(context), 1),
             ],
           ),
           placeholder: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _line(
+              _marqueeLine(
                 context,
                 drama.title,
                 titleStyle(context, watched: watched),
-                2,
               ),
               const SizedBox(height: 4),
               _line(context, drama.category, subtitleStyle(context), 1),
@@ -362,9 +391,7 @@ class ProgressPoster extends StatelessWidget {
             const IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.all(
-                    Radius.circular(_coverRadius),
-                  ),
+                  borderRadius: BorderRadius.all(Radius.circular(_coverRadius)),
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
