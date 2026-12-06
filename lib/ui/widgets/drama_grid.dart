@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
 import '../../drama_feed.dart';
+import '../../grid_layout.dart';
 import '../../models.dart';
 import '../app_scope.dart';
 import '../theme/motion.dart';
@@ -12,35 +13,48 @@ import 'drama_tile.dart';
 import 'focus_ring.dart';
 import 'motion/motion_widgets.dart';
 
-(int, double, double) _gridLayout(BuildContext context, double width) =>
-    switch (AppScope.formFactorOf(context)) {
-      FormFactor.phone => (3, 10.0, 22.0),
-      FormFactor.television => (
-        ((width + 20) / 120).floor().clamp(3, 8),
-        20.0,
-        24.0,
-      ),
-      FormFactor.window => (
-        math.max(2, ((width + 18) / 178).floor()),
-        18.0,
-        24.0,
-      ),
-      FormFactor.pad => ((width / 180).floor().clamp(4, 9), 18.0, 22.0),
-    };
+(int, double, double) _gridLayout(
+  BuildContext context,
+  double width, {
+  int? columns,
+}) => switch (AppScope.formFactorOf(context)) {
+  // 列数只在手机端可调，平板/电视/桌面沿用按宽自适应。
+  FormFactor.phone => (columns ?? 3, 10.0, 22.0),
+  FormFactor.television => (
+    ((width + 20) / 120).floor().clamp(3, 8),
+    20.0,
+    24.0,
+  ),
+  FormFactor.window => (math.max(2, ((width + 18) / 178).floor()), 18.0, 24.0),
+  FormFactor.pad => ((width / 180).floor().clamp(4, 9), 18.0, 22.0),
+};
 
-double dramaTileWidth(BuildContext context, double width) {
-  final (columns, spacing, _) = _gridLayout(context, width);
-  return (width - (columns - 1) * spacing) / columns;
+double dramaTileWidth(BuildContext context, double width, {int? columns}) {
+  final (count, spacing, _) = _gridLayout(context, width, columns: columns);
+  return (width - (count - 1) * spacing) / count;
 }
 
-SliverGridDelegate dramaGridDelegate(BuildContext context, double width) {
-  final (columns, spacing, runSpacing) = _gridLayout(context, width);
-  final tile = dramaTileWidth(context, width);
+SliverGridDelegate dramaGridDelegate(
+  BuildContext context,
+  double width, {
+  GridLayout? layout,
+  double coverAspect = 2 / 3,
+}) {
+  final (columns, spacing, runSpacing) = _gridLayout(
+    context,
+    width,
+    columns: layout?.columns,
+  );
+  final tile = dramaTileWidth(context, width, columns: layout?.columns);
   return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: columns,
     crossAxisSpacing: spacing,
     mainAxisSpacing: runSpacing,
-    mainAxisExtent: DramaTile.extentFor(context, tile),
+    mainAxisExtent: DramaTile.extentFor(
+      context,
+      tile,
+      coverAspect: coverAspect,
+    ),
   );
 }
 
@@ -74,6 +88,8 @@ class DramaSliverGrid extends StatelessWidget {
     this.entered,
     this.showScore = false,
     this.exploreBlur = false,
+    this.layout,
+    this.coverAspect = 2 / 3,
   });
   final bool exploreBlur;
   final double width;
@@ -85,12 +101,23 @@ class DramaSliverGrid extends StatelessWidget {
   final bool autofocus;
   final Set<Object>? entered;
   final bool showScore;
+  final GridLayout? layout;
+  final double coverAspect;
 
   @override
   Widget build(BuildContext context) {
-    final (columns, _, _) = _gridLayout(context, width);
+    final (columns, _, _) = _gridLayout(
+      context,
+      width,
+      columns: layout?.columns,
+    );
     return SliverGrid.builder(
-      gridDelegate: dramaGridDelegate(context, width),
+      gridDelegate: dramaGridDelegate(
+        context,
+        width,
+        layout: layout,
+        coverAspect: coverAspect,
+      ),
       itemCount: items.length,
       itemBuilder: (context, index) {
         final drama = items[index];
@@ -107,6 +134,8 @@ class DramaSliverGrid extends StatelessWidget {
             autofocus: autofocus && index == 0,
             showScore: showScore,
             exploreBlur: exploreBlur,
+            coverFit: layout?.coverFit ?? CoverFit.crop,
+            coverAspect: coverAspect,
             onTap: () => onOpen(drama),
             onMore: onMore == null ? null : () => onMore!(drama),
           ),
@@ -264,8 +293,15 @@ class FeedFooter extends StatelessWidget {
 }
 
 class DramaGridSkeleton extends StatefulWidget {
-  const DramaGridSkeleton({super.key, required this.padding});
+  const DramaGridSkeleton({
+    super.key,
+    required this.padding,
+    this.layout,
+    this.coverAspect = 2 / 3,
+  });
   final EdgeInsets padding;
+  final GridLayout? layout;
+  final double coverAspect;
 
   @override
   State<DramaGridSkeleton> createState() => _DramaGridSkeletonState();
@@ -308,10 +344,15 @@ class _DramaGridSkeletonState extends State<DramaGridSkeleton>
         builder: (context, constraints) {
           final padding = widget.padding;
           final width = constraints.maxWidth - padding.horizontal;
-          final (columns, _, runSpacing) = _gridLayout(context, width);
+          final (columns, _, runSpacing) = _gridLayout(
+            context,
+            width,
+            columns: widget.layout?.columns,
+          );
           final extent = DramaTile.extentFor(
             context,
-            dramaTileWidth(context, width),
+            dramaTileWidth(context, width, columns: widget.layout?.columns),
+            coverAspect: widget.coverAspect,
           );
           final rows = constraints.hasBoundedHeight
               ? ((constraints.maxHeight - padding.vertical) /
@@ -326,9 +367,15 @@ class _DramaGridSkeletonState extends State<DramaGridSkeleton>
               primary: false,
               physics: const NeverScrollableScrollPhysics(),
               padding: padding,
-              gridDelegate: dramaGridDelegate(context, width),
+              gridDelegate: dramaGridDelegate(
+                context,
+                width,
+                layout: widget.layout,
+                coverAspect: widget.coverAspect,
+              ),
               itemCount: rows * columns,
-              itemBuilder: (context, _) => _SkeletonTile(fill: fill),
+              itemBuilder: (context, _) =>
+                  _SkeletonTile(fill: fill, aspect: widget.coverAspect),
             ),
           );
         },
@@ -338,8 +385,9 @@ class _DramaGridSkeletonState extends State<DramaGridSkeleton>
 }
 
 class _SkeletonTile extends StatelessWidget {
-  const _SkeletonTile({required this.fill});
+  const _SkeletonTile({required this.fill, this.aspect = 2 / 3});
   final Color fill;
+  final double aspect;
 
   @override
   Widget build(BuildContext context) {
@@ -368,7 +416,7 @@ class _SkeletonTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AspectRatio(
-          aspectRatio: 2 / 3,
+          aspectRatio: aspect,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: fill,
@@ -378,7 +426,6 @@ class _SkeletonTile extends StatelessWidget {
         ),
         const SizedBox(height: 9),
         bar(title, .9),
-        bar(title, .6),
         const SizedBox(height: 4),
         bar(subtitle, .4),
       ],

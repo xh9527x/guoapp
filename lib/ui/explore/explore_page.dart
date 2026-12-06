@@ -7,6 +7,7 @@ import '../../app_language.dart';
 import '../../content_translation.dart';
 import '../../drama_feed.dart';
 import '../../explore_feed.dart';
+import '../../grid_layout.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../app_scope.dart';
@@ -19,6 +20,7 @@ import '../widgets/category_tabs.dart';
 import '../widgets/choice_panel.dart';
 import '../widgets/drama_grid.dart';
 import '../widgets/follow_button.dart';
+import '../widgets/grid_layout_buttons.dart';
 import '../widgets/motion/motion_widgets.dart';
 import '../widgets/page_header.dart';
 import '../widgets/pull_refresh.dart';
@@ -166,7 +168,11 @@ class ExplorePageState extends State<ExplorePage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_explore!, widget.store]),
+    listenable: Listenable.merge([
+      _explore!,
+      widget.store,
+      AppScope.of(context).repository.catalogUpdates,
+    ]),
     builder: (context, _) {
       final explore = _explore!;
       final source = explore.source;
@@ -202,6 +208,13 @@ class ExplorePageState extends State<ExplorePage> {
           ),
         );
       }
+      // 本站源的列表布局（列数 + 封面比例，按站源记；自由档的格子高度
+      // 取该站源封面的多数比例，见 CatalogUpdates.coverAspect）。
+      final layout = widget.store.gridLayoutFor(source.id);
+      final coverAspect = coverAspectFor(
+        layout.coverFit,
+        AppScope.of(context).repository.catalogUpdates.coverAspect(source.id),
+      );
       final inset = switch (form) {
         FormFactor.phone => 16.0,
         FormFactor.pad || FormFactor.window => 24.0,
@@ -262,6 +275,14 @@ class ExplorePageState extends State<ExplorePage> {
                                 : tr('模糊封面'),
                             onPressed: blur.onToggle,
                           ),
+                      GridColumnsButton(
+                        store: widget.store,
+                        sourceId: source.id,
+                      ),
+                      CoverRatioButton(
+                        store: widget.store,
+                        sourceId: source.id,
+                      ),
                     ],
                     actions: [
                       if (desktop)
@@ -276,7 +297,7 @@ class ExplorePageState extends State<ExplorePage> {
               if (!television || explore.feed!.items.isEmpty) tabs,
               Expanded(
                 child: _paged
-                    ? _pagerView(explore, inset, tabs)
+                    ? _pagerView(explore, inset, tabs, layout, coverAspect)
                     : _content(
                         explore,
                         explore.tab,
@@ -286,6 +307,8 @@ class ExplorePageState extends State<ExplorePage> {
                         tabs,
                         _scroll,
                         _refreshKey,
+                        layout,
+                        coverAspect,
                       ),
               ),
             ],
@@ -312,7 +335,13 @@ class ExplorePageState extends State<ExplorePage> {
     return _pager = PageController(initialPage: math.max(index, 0));
   }
 
-  Widget _pagerView(ExploreFeed explore, double inset, Widget tabs) {
+  Widget _pagerView(
+    ExploreFeed explore,
+    double inset,
+    Widget tabs,
+    GridLayout layout,
+    double coverAspect,
+  ) {
     final pager = _pagerFor(explore);
     final pages = explore.tabs;
     final index = pages.indexWhere((tab) => tab.id == explore.tab.id);
@@ -343,6 +372,8 @@ class ExplorePageState extends State<ExplorePage> {
                 tabs,
                 page.scroll,
                 page.refresh,
+                layout,
+                coverAspect,
                 fade: !warm,
               );
             },
@@ -409,13 +440,15 @@ class ExplorePageState extends State<ExplorePage> {
     bool television,
     Widget tabs,
     ScrollController scroll,
-    GlobalKey<PullRefreshState> refreshKey, {
+    GlobalKey<PullRefreshState> refreshKey,
+    GridLayout layout,
+    double coverAspect, {
     bool fade = true,
   }) {
     final hero = _hero(explore, tab);
     final items = explore.itemsIn(tab);
     if (feed.items.isEmpty) {
-      return FadeSwitcher(child: _status(feed, inset));
+      return FadeSwitcher(child: _status(feed, inset, layout, coverAspect));
     }
     final phone = AppScope.formFactorOf(context) == FormFactor.phone;
     final desktop = AppScope.formFactorOf(context) == FormFactor.window;
@@ -434,16 +467,25 @@ class ExplorePageState extends State<ExplorePage> {
         desktop,
         scroll,
         refreshKey,
+        layout,
+        coverAspect,
       ),
     );
   }
 
-  Widget _status(DramaFeed feed, double inset) {
+  Widget _status(
+    DramaFeed feed,
+    double inset,
+    GridLayout layout,
+    double coverAspect,
+  ) {
     if (feed.loading) {
       final desktop = AppScope.formFactorOf(context) == FormFactor.window;
       return DramaGridSkeleton(
         key: const ValueKey('loading'),
         padding: EdgeInsets.fromLTRB(inset, desktop ? 20 : 16, inset, 0),
+        layout: layout,
+        coverAspect: coverAspect,
       );
     }
     if (feed.error.isNotEmpty) {
@@ -479,6 +521,8 @@ class ExplorePageState extends State<ExplorePage> {
     bool desktop,
     ScrollController controller,
     GlobalKey<PullRefreshState> refreshKey,
+    GridLayout layout,
+    double coverAspect,
   ) {
     final heroSection = hero == null
         ? const SizedBox(key: ValueKey('none'), width: double.infinity)
@@ -518,6 +562,8 @@ class ExplorePageState extends State<ExplorePage> {
               sliver: DramaSliverGrid(
                 width: constraints.maxWidth - inset * 2,
                 items: items,
+                layout: layout,
+                coverAspect: coverAspect,
                 rankOf: (drama) => explore.rankIn(tab, drama),
                 watchedOf: (drama) => widget.store.watched(drama.id) != null,
                 autofocus:

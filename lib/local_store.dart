@@ -8,6 +8,7 @@ import 'app_language.dart';
 import 'diary_service.dart';
 import 'download_preferences.dart';
 import 'follow_state.dart';
+import 'grid_layout.dart';
 import 'local_files.dart';
 import 'local_profiles.dart';
 import 'local_snapshot.dart';
@@ -430,6 +431,21 @@ class LocalStore extends ChangeNotifier {
 
   List<String> get sourceOrder =>
       _list(_settings['sourceOrder']).whereType<String>().toList();
+
+  /// 每站源的列表布局（列数 + 封面比例），默认 3 列、16:9。
+  GridLayout gridLayoutFor(String source) =>
+      GridLayout.fromJson(_map(_settings['gridLayouts'])[source]);
+
+  Future<void> setGridLayout(String source, GridLayout layout) {
+    if (!validSourceId(source)) {
+      return Future.error(StateError(tr('站源无效')));
+    }
+    final layouts = {
+      ..._map(_settings['gridLayouts']),
+      source: layout.toJson(),
+    };
+    return _setting('gridLayouts', layouts);
+  }
 
   Future<void> setSourceOrder(List<String> order) {
     if (order.any((id) => !validSourceId(id))) {
@@ -1243,7 +1259,8 @@ class LocalStore extends ChangeNotifier {
       };
       final states = <String, FollowState>{
         for (final drama in snapshot.favorites)
-          drama.id: snapshot.followStates[drama.id] ?? FollowState.initial(drama),
+          drama.id:
+              snapshot.followStates[drama.id] ?? FollowState.initial(drama),
       };
       final history = snapshot.history.toList()
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -1258,10 +1275,7 @@ class LocalStore extends ChangeNotifier {
         activeFavoriteIds: favorites.keys.toSet(),
         activeSearchKeys: activeSearchKeys,
       );
-      final nextUserSettings = {
-        ..._userSettings,
-        'recentSearches': searches,
-      };
+      final nextUserSettings = {..._userSettings, 'recentSearches': searches};
       await _write(_userFile(_current, 'followStates'), {
         for (final entry in states.entries) entry.key: entry.value.toJson(),
       });
@@ -1579,7 +1593,8 @@ class LocalStore extends ChangeNotifier {
       final searches = library['recentSearches'] as List? ?? [];
       if (searches.length > webDavMaxRecentSearches ||
           searches.any(
-            (value) => value is! String || value.runes.length > webDavMaxSearchRunes,
+            (value) =>
+                value is! String || value.runes.length > webDavMaxSearchRunes,
           )) {
         throw FormatException(tr('备份搜索记录无效'));
       }

@@ -45,6 +45,7 @@ class DramaCover extends StatelessWidget {
     this.rank,
     this.showScore = false,
     this.exploreBlur = false,
+    this.fit = BoxFit.cover,
   });
   final Drama drama;
   final double radius;
@@ -52,6 +53,7 @@ class DramaCover extends StatelessWidget {
   final bool exploreBlur;
   final bool showScore;
   final int? rank;
+  final BoxFit fit;
   static const imagesDisabled = bool.fromEnvironment('DISABLE_REMOTE_IMAGES');
 
   @override
@@ -77,6 +79,7 @@ class DramaCover extends StatelessWidget {
             drama: drama,
             repository: AppScope.of(context).repository,
             placeholder: placeholder,
+            fit: fit,
           ),
       ],
     );
@@ -189,11 +192,13 @@ class CoverImage extends StatefulWidget {
     required this.repository,
     required this.placeholder,
     this.retryable = true,
+    this.fit = BoxFit.cover,
   });
   final Drama drama;
   final AppRepository repository;
   final Widget placeholder;
   final bool retryable;
+  final BoxFit fit;
 
   @override
   State<CoverImage> createState() => _CoverImageState();
@@ -209,6 +214,7 @@ class _CoverImageState extends State<CoverImage> {
   bool _retryOnFailure = false;
   bool _retryQueued = false;
   String? _failedPath;
+  String? _aspectReportedFor;
 
   @override
   void initState() {
@@ -330,12 +336,38 @@ class _CoverImageState extends State<CoverImage> {
     },
   );
 
-  Widget _image(String path) => Image.file(
-    File(path),
-    fit: BoxFit.cover,
-    cacheWidth: _decodeWidth,
-    excludeFromSemantics: true,
-    frameBuilder: fadeInFrameBuilder,
-    errorBuilder: (_, _, _) => _failure(path),
-  );
+  Widget _image(String path) {
+    _noteAspect(path);
+    return Image.file(
+      File(path),
+      fit: widget.fit,
+      cacheWidth: _decodeWidth,
+      excludeFromSemantics: true,
+      frameBuilder: fadeInFrameBuilder,
+      errorBuilder: (_, _, _) => _failure(path),
+    );
+  }
+
+  /// 解码一次封面尺寸，报给站源的多数比例统计（自由档定格子高度用）。
+  /// 每文件只报一次；多数桶变化时 CatalogUpdates 才通知，不会抖动。
+  void _noteAspect(String path) {
+    if (_aspectReportedFor == path) return;
+    _aspectReportedFor = path;
+    final stream = FileImage(File(path)).resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (info, _) {
+        stream.removeListener(listener);
+        if (!mounted) return;
+        widget.repository.catalogUpdates.noteCoverAspect(
+          widget.drama.source,
+          info.image.width / info.image.height,
+        );
+      },
+      onError: (_, _) {
+        stream.removeListener(listener);
+      },
+    );
+    stream.addListener(listener);
+  }
 }
