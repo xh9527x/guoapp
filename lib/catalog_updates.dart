@@ -6,6 +6,8 @@ class CatalogUpdates extends ChangeNotifier {
   final _items = <String, Drama>{};
   final _coverRetries = <String, int>{};
   final _dramaListeners = <String, List<VoidCallback>>{};
+  final _coverAspectVotes = <String, Map<String, int>>{};
+  final _coverAspectMajority = <String, String>{};
   Drama? latest;
 
   Drama current(Drama drama) =>
@@ -22,6 +24,39 @@ class CatalogUpdates extends ChangeNotifier {
     if (list == null) return;
     list.remove(listener);
     if (list.isEmpty) _dramaListeners.remove(id);
+  }
+
+  /// 该站源封面的多数宽高比（宽/高），自由档用它定格子高度。
+  /// 站内封面基本统一，多数即代表整站；没采到样时默认 16:9。
+  double coverAspect(String source) => switch (_coverAspectMajority[source]) {
+    '23' => 2 / 3,
+    '43' => 4 / 3,
+    _ => 16 / 9,
+  };
+
+  /// 记一次封面解码尺寸，按 16:9 / 4:3 / 2:3 分桶投票，
+  /// 多数桶变化时才通知（收敛后不再抖动）。
+  void noteCoverAspect(String source, double aspect) {
+    if (!aspect.isFinite || aspect <= 0) return;
+    final bucket = aspect >= 1.2
+        ? '169'
+        : aspect <= 0.85
+        ? '23'
+        : '43';
+    final votes = _coverAspectVotes.putIfAbsent(source, () => <String, int>{});
+    votes[bucket] = (votes[bucket] ?? 0) + 1;
+    var top = '169';
+    var topVotes = -1;
+    votes.forEach((key, count) {
+      if (count > topVotes) {
+        top = key;
+        topVotes = count;
+      }
+    });
+    if (_coverAspectMajority[source] != top) {
+      _coverAspectMajority[source] = top;
+      notifyListeners();
+    }
   }
 
   void publish(Drama drama, {bool retryCover = false}) {

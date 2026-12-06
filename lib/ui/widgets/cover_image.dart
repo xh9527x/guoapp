@@ -46,6 +46,7 @@ class DramaCover extends StatelessWidget {
     this.showScore = false,
     this.exploreBlur = false,
     this.decodeWidth = CoverImage.defaultDecodeWidth,
+    this.fit = BoxFit.cover,
   });
   final Drama drama;
   final double radius;
@@ -54,6 +55,7 @@ class DramaCover extends StatelessWidget {
   final bool showScore;
   final int? rank;
   final int decodeWidth;
+  final BoxFit fit;
   static const imagesDisabled = bool.fromEnvironment('DISABLE_REMOTE_IMAGES');
 
   @override
@@ -76,6 +78,7 @@ class DramaCover extends StatelessWidget {
             repository: AppScope.of(context).repository,
             placeholder: placeholder,
             decodeWidth: decodeWidth,
+            fit: fit,
           )
         : placeholder;
     final blurred =
@@ -198,6 +201,7 @@ class CoverImage extends StatefulWidget {
     required this.placeholder,
     this.retryable = true,
     this.decodeWidth = defaultDecodeWidth,
+    this.fit = BoxFit.cover,
   });
   static const defaultDecodeWidth = 380;
   final Drama drama;
@@ -205,6 +209,7 @@ class CoverImage extends StatefulWidget {
   final Widget placeholder;
   final bool retryable;
   final int decodeWidth;
+  final BoxFit fit;
 
   @override
   State<CoverImage> createState() => _CoverImageState();
@@ -227,6 +232,7 @@ class _CoverImageState extends State<CoverImage>
   bool _retryQueued = false;
   bool _cacheRecovered = false;
   CoverAsset? _failedAsset;
+  String? _aspectReportedFor;
 
   @override
   void initState() {
@@ -462,11 +468,12 @@ class _CoverImageState extends State<CoverImage>
   }
 
   Widget _image(CoverAsset asset) {
+    _noteAspect(asset);
     final opacity = _fadeComplete ? null : _opacityProxy;
     if (asset.bytes case final bytes?) {
       return Image.memory(
         bytes,
-        fit: BoxFit.cover,
+        fit: widget.fit,
         cacheWidth: widget.decodeWidth,
         opacity: opacity,
         excludeFromSemantics: true,
@@ -476,12 +483,41 @@ class _CoverImageState extends State<CoverImage>
     }
     return Image.file(
       File(asset.path!),
-      fit: BoxFit.cover,
+      fit: widget.fit,
       cacheWidth: widget.decodeWidth,
       opacity: opacity,
       excludeFromSemantics: true,
       frameBuilder: _frameBuilder,
       errorBuilder: (_, _, _) => _failure(asset),
     );
+  }
+
+  /// 解码一次封面尺寸，报给站源的多数比例统计（自由档定格子高度用）。
+  /// 每封面只报一次；多数桶变化时 CatalogUpdates 才通知，不会抖动。
+  void _noteAspect(CoverAsset asset) {
+    final key =
+        asset.path ??
+        'bytes:${asset.bytes?.length}:${identityHashCode(asset.bytes)}';
+    if (_aspectReportedFor == key) return;
+    _aspectReportedFor = key;
+    final ImageProvider provider = asset.bytes != null
+        ? MemoryImage(asset.bytes!)
+        : FileImage(File(asset.path!));
+    final stream = provider.resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (info, _) {
+        stream.removeListener(listener);
+        if (!mounted) return;
+        widget.repository.catalogUpdates.noteCoverAspect(
+          widget.drama.source,
+          info.image.width / info.image.height,
+        );
+      },
+      onError: (_, _) {
+        stream.removeListener(listener);
+      },
+    );
+    stream.addListener(listener);
   }
 }
