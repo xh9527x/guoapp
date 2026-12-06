@@ -1,10 +1,13 @@
-# 开发分支构建：手动触发，打 debug 包，只留 Artifacts，不发 Release。
+# 开发分支构建：推分支即触发，打 debug 包，只留 Artifacts，不发 Release。
 # 与 build.yml（发布流水线）分开：不要求 main 分支、不升版、
 # 不需要签名 Secrets、不拉取内置模块。
+# 注意：workflow_dispatch 只能触发默认分支已有的工作流，
+# 所以这里用 push 触发——推 list-ui 分支即构建，不动 main。
 name: Dev build
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [list-ui]
 
 permissions:
   contents: read
