@@ -23,26 +23,39 @@ enum CoverFit {
 }
 
 /// 每站源的列表布局：列数 + 封面比例。默认 2 列、自动（Wu 2026-12-07 定）。
+/// 桌面另有手动列数 desktopColumns：0 = 自动（按宽自适应），1-8 = 固定列数。
 class GridLayout {
-  const GridLayout({this.columns = 2, this.coverFit = CoverFit.free});
+  const GridLayout({
+    this.columns = 2,
+    this.coverFit = CoverFit.free,
+    this.desktopColumns = 0,
+  });
 
   final int columns;
   final CoverFit coverFit;
 
-  GridLayout copyWith({int? columns, CoverFit? coverFit}) => GridLayout(
-    columns: columns ?? this.columns,
-    coverFit: coverFit ?? this.coverFit,
-  );
+  /// 桌面（window）手动列数：0 = 自动，1-8 固定。手机端不用此字段。
+  final int desktopColumns;
+
+  GridLayout copyWith({int? columns, CoverFit? coverFit, int? desktopColumns}) =>
+      GridLayout(
+        columns: columns ?? this.columns,
+        coverFit: coverFit ?? this.coverFit,
+        desktopColumns: desktopColumns ?? this.desktopColumns,
+      );
 
   Map<String, Object?> toJson() => {
     'columns': columns,
     'coverFit': coverFit.name,
+    'desktopColumns': desktopColumns,
   };
 
   factory GridLayout.fromJson(Object? value) {
     if (value is! Map) return const GridLayout();
     final columns = value['columns'];
     final parsed = columns is int ? columns : 2;
+    final desktop = value['desktopColumns'];
+    final parsedDesktop = desktop is int ? desktop : 0;
     return GridLayout(
       columns: parsed < 1
           ? 1
@@ -50,6 +63,11 @@ class GridLayout {
           ? 3
           : parsed,
       coverFit: CoverFit.byName(value['coverFit'] as String?),
+      desktopColumns: parsedDesktop < 0
+          ? 0
+          : parsedDesktop > 8
+          ? 8
+          : parsedDesktop,
     );
   }
 }
