@@ -8,6 +8,7 @@ import 'package:duanju_app/local_snapshot.dart';
 import 'package:duanju_app/local_store.dart';
 import 'package:duanju_app/models.dart';
 import 'package:duanju_app/playback_preferences.dart';
+import 'package:duanju_app/source_modules.dart';
 import 'package:duanju_app/theme_color.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
@@ -527,6 +528,50 @@ void main() {
 
       expect(store.takeRestoredModules(), ['hongguo', 'guipian']);
       expect(store.takeRestoredModules(), isEmpty);
+    });
+
+    test('backed up module files round-trip through a restore', () async {
+      final store = await _open();
+      const package = BackupModulePackage(
+        id: 'hongguo',
+        name: '红果',
+        version: '1.0.9',
+        package: 'UEsDBA==',
+      );
+      final backup =
+          jsonDecode(
+                await store.exportBackup(
+                  modules: const ['hongguo'],
+                  modulePackages: const [package],
+                ),
+              )
+              as Map;
+      expect(backup['modules'], ['hongguo']);
+      expect((backup['modulePackages'] as List).length, 1);
+      expect(store.takeRestoredModulePackages(), isEmpty);
+
+      await store.importBackup(jsonEncode(backup));
+
+      final restored = store.takeRestoredModulePackages();
+      expect(restored.length, 1);
+      expect(restored.first.id, 'hongguo');
+      expect(restored.first.name, '红果');
+      expect(restored.first.version, '1.0.9');
+      expect(restored.first.package, 'UEsDBA==');
+      expect(store.takeRestoredModulePackages(), isEmpty);
+      expect(store.takeRestoredModules(), ['hongguo']);
+    });
+
+    test('backups with invalid module files are rejected', () async {
+      final store = await _open();
+      final backup = jsonDecode(await store.exportBackup()) as Map;
+      backup['modulePackages'] = [
+        {'id': 'hongguo', 'package': ''},
+      ];
+      expect(
+        () => store.validateBackup(jsonEncode(backup)),
+        throwsFormatException,
+      );
     });
 
     test('older backups without newer fields still import', () async {

@@ -151,6 +151,41 @@ class ModuleIndexEntry {
   final bool bundled;
 }
 
+/// 备份里嵌的模块文件：清单摘要 + 完整安装包（base64 的 zip）。
+class BackupModulePackage {
+  const BackupModulePackage({
+    required this.id,
+    required this.name,
+    this.version = '',
+    this.description = '',
+    this.adult = false,
+    required this.package,
+  });
+  factory BackupModulePackage.fromJson(Map<String, dynamic> json) =>
+      BackupModulePackage(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        version: json['version'] as String? ?? '',
+        description: json['description'] as String? ?? '',
+        adult: json['adult'] == true,
+        package: json['package'] as String? ?? '',
+      );
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'version': version,
+    'description': description,
+    'adult': adult,
+    'package': package,
+  };
+  final String id;
+  final String name;
+  final String version;
+  final String description;
+  final bool adult;
+  final String package;
+}
+
 class ModuleStore {
   const ModuleStore(this.entries, {this.warning = ''});
   final List<ModuleIndexEntry> entries;
