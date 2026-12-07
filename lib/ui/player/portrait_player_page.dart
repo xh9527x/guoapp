@@ -78,6 +78,10 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
   double? _seekTarget;
   Timer? _seekTimer;
   Timer? _idleTimer;
+  Timer? _tapTimer;
+  int _streak = 0;
+  int _streakTaps = 0;
+  Timer? _streakTimer;
   bool _idle = false;
   bool _quietSwitch = false;
   late bool _lastPaused = _session.paused;
@@ -111,6 +115,8 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
     _hintTimer?.cancel();
     _seekTimer?.cancel();
     _idleTimer?.cancel();
+    _tapTimer?.cancel();
+    _streakTimer?.cancel();
     if (_immersive) {
       unawaited(
         SystemChrome.setEnabledSystemUIMode(
@@ -179,6 +185,9 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
 
   void _lock() {
     if (_holding) _pressEnd();
+    _tapTimer?.cancel();
+    _streakTimer?.cancel();
+    if (_streak != 0) setState(_commitStreak);
     unawaited(HapticFeedback.selectionClick());
     _session.setLocked(true);
     _say(tr('已锁定，点屏幕显示锁图标'));
@@ -361,6 +370,123 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
     });
     unawaited(HapticFeedback.selectionClick());
     _say(target == VideoFit.crop ? tr('画面比例：裁切，双指捏合恢复') : tr('画面比例：自动'));
+  }
+
+  void _toggleControls() {
+    if (_chromeShown &&
+        !_session.paused &&
+        _session.ready &&
+        !_session.stalled) {
+      _idleTimer?.cancel();
+      setState(() => _idle = true);
+    } else {
+      _wake();
+    }
+  }
+
+  void _tapUp(TapUpDetails details, double width) {
+    final x = details.localPosition.dx;
+    final side = !_session.store.playbackPreferences.doubleTapSeek
+        ? 0
+        : x < width / 2
+        ? -1
+        : 1;
+    if (_streak != 0) {
+      if (side == _streak.sign) return _streakTap(side);
+      setState(_commitStreak);
+    }
+    if (_tapTimer?.isActive ?? false) {
+      _tapTimer!.cancel();
+      if (side == 0) {
+        _session.togglePlayback();
+      } else {
+        _startStreak(side);
+      }
+      return;
+    }
+    _tapTimer = Timer(const Duration(milliseconds: 300), _toggleControls);
+  }
+
+  void _startStreak(int side) {
+    final duration = _session.player.state.duration;
+    if (!_session.ready || duration <= Duration.zero) return;
+    _streak = side;
+    _streakTaps = 0;
+    unawaited(HapticFeedback.selectionClick());
+    _armStreak();
+  }
+
+  void _streakTap(int side) {
+    _streakTaps++;
+    if (_streakTaps.isEven) {
+      _streak += side;
+      unawaited(HapticFeedback.selectionClick());
+    }
+    _armStreak();
+  }
+
+  void _armStreak() {
+    _streakTimer?.cancel();
+    _streakTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted) setState(_commitStreak);
+    });
+    setState(() {});
+  }
+
+  void _commitStreak() {
+    _streakTimer?.cancel();
+    final steps = _streak;
+    _streak = 0;
+    final state = _session.player.state;
+    if (steps == 0 || !_session.ready || state.duration <= Duration.zero) {
+      return;
+    }
+    final target = (state.position.inMilliseconds + steps * 10000).clamp(
+      0,
+      state.duration.inMilliseconds,
+    );
+    unawaited(_session.seekTo(Duration(milliseconds: target)));
+  }
+
+  Widget _streakBadge() {
+    final forward = _streak > 0;
+    return IgnorePointer(
+      child: Align(
+        alignment: Alignment(forward ? .75 : -.75, 0),
+        child: Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: .5),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              Icon(
+                forward
+                    ? Icons.fast_forward_rounded
+                    : Icons.fast_rewind_rounded,
+                size: 20,
+                color: Colors.white,
+              ),
+              Text(
+                tr('{0} {1} 秒', [
+                  forward ? tr('快进') : tr('快退'),
+                  _streak.abs() * 10,
+                ]),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _pressStart(LongPressStartDetails details, double width) {
@@ -622,9 +748,9 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
               child: LayoutBuilder(
                 builder: (context, constraints) => GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: _pinching || _session.locked
+                  onTapUp: _pinching || _session.locked
                       ? null
-                      : session.togglePlayback,
+                      : (details) => _tapUp(details, constraints.maxWidth),
                   onLongPressStart: _pinching || _session.locked
                       ? null
                       : (details) => _pressStart(details, constraints.maxWidth),
@@ -633,6 +759,10 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
                   onLongPressCancel: _session.locked ? null : _pressEnd,
                 ),
               ),
+            ),
+            FadePresence(
+              scaleFrom: .9,
+              child: _streak != 0 ? _streakBadge() : null,
             ),
           ],
         ],

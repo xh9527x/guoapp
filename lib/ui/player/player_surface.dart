@@ -246,11 +246,9 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
     final x = details.localPosition.dx;
     final side = !_session.store.playbackPreferences.doubleTapSeek
         ? 0
-        : x < width / 4
+        : x < width / 2
         ? -1
-        : x > width * 3 / 4
-        ? 1
-        : 0;
+        : 1;
     if (_streak != 0) {
       if (side == _streak.sign) return _streakTap(side);
       setState(_commitStreak);

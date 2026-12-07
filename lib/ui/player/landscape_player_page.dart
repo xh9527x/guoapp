@@ -255,21 +255,17 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
     _say(tr('已解锁'));
   }
 
-  void _tapUp(TapUpDetails details, double width, bool full) {
+  void _tapUp(TapUpDetails details, double width) {
     if (_session.locked) {
       _say(tr('已锁定，点屏幕显示锁图标'));
       return;
     }
     final x = details.localPosition.dx;
-    final side =
-        !full && widget.onFullscreen == null ||
-            !_session.store.playbackPreferences.doubleTapSeek
+    final side = !_session.store.playbackPreferences.doubleTapSeek
         ? 0
-        : x < width / 4
+        : x < width / 2
         ? -1
-        : x > width * 3 / 4
-        ? 1
-        : 0;
+        : 1;
     if (_streak != 0) {
       if (side == _streak.sign) return _streakTap(side);
       setState(_commitStreak);
@@ -535,7 +531,7 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
               behavior: HitTestBehavior.opaque,
               onTapUp: locked
                   ? null
-                  : (details) => _tapUp(details, constraints.maxWidth, full),
+                  : (details) => _tapUp(details, constraints.maxWidth),
               onLongPressStart: locked ? null : (_) => _pressStart(),
               onLongPressEnd: locked ? null : (_) => _pressEnd(),
               onLongPressCancel: locked ? null : _pressEnd,
