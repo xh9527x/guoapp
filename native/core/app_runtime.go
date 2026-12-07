@@ -466,6 +466,8 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.prepareModule(ctx, input.File, input.URL, input.Source, input.Bundled)
 	case "installModule":
 		return engine.installModule(input.Token)
+	case "exportModulePackage":
+		return engine.exportModulePackage(input.Source)
 	case "uninstallModule":
 		return engine.uninstallModule(input.Source)
 	case "updateBundledModules":

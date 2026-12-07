@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,6 +108,59 @@ func TestModuleInstallUpdateAndUninstall(t *testing.T) {
 	}
 	if _, err := engine.uninstallModule("jsexample"); err != nil || nativeSourceAvailable("jsexample") {
 		t.Fatalf("uninstall left the module registered: %v", err)
+	}
+}
+
+func TestExportModulePackage(t *testing.T) {
+	example := filepath.Join("..", "module_example", "jsexample")
+	manifest, err := os.ReadFile(filepath.Join(example, moduleManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := os.ReadFile(filepath.Join(example, moduleEntry))
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: t.TempDir()}}, cacheDirectory: t.TempDir()}
+	ctx := context.Background()
+	t.Cleanup(func() {
+		if _, err := engine.uninstallModule("jsexample"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if _, err := engine.exportModulePackage("jsexample"); err == nil {
+		t.Fatal("uninstalled module was exported")
+	}
+	if _, err := engine.exportModulePackage("../jsexample"); err == nil {
+		t.Fatal("path traversal was accepted")
+	}
+	prepared, err := engine.prepareModule(ctx, testModulePackage(t, "", map[string]string{moduleManifest: string(manifest), moduleEntry: string(code)}), "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.installModule(prepared.Token); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := engine.exportModulePackage("jsexample")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exported["id"] != "jsexample" || exported["name"] == "" || exported["version"] == "" {
+		t.Fatalf("exported = %+v", exported)
+	}
+	raw, err := base64.StdEncoding.DecodeString(exported["package"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotManifest, gotCode, err := modulePackageFiles(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(gotManifest, manifest) || !bytes.Equal(gotCode, code) {
+		t.Fatal("exported package contents differ from the installed files")
+	}
+	if _, err := unpackModule(raw); err != nil {
+		t.Fatalf("exported package failed validation: %v", err)
 	}
 }
 
