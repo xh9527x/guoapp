@@ -77,11 +77,14 @@ class _PosterButtonState extends State<_PosterButton> {
         child: poster,
       );
     }
+    // 桌面端不用长按：长按会抢标题拖动的手势（按住半秒长按先赢，拖动就死了）；
+    // 追剧走右键（onSecondaryTap），手机、平板长按不动。
+    final desktop = AppScope.formFactorOf(context) == FormFactor.window;
     final button = InkWell(
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       onTap: widget.onTap,
-      onLongPress: widget.onMore,
+      onLongPress: desktop ? null : widget.onMore,
       onSecondaryTap: widget.onMore,
       onFocusChange: (focused) {
         if (_focused != focused) setState(() => _focused = focused);
