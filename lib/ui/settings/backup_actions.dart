@@ -8,6 +8,7 @@ import '../../app_build.dart';
 import '../../app_language.dart';
 import '../../core_bridge.dart';
 import '../../local_store.dart';
+import '../../source_modules.dart';
 import '../app_scope.dart';
 import '../users/password_dialog.dart';
 import '../widgets/focus_ring.dart';
@@ -31,7 +32,18 @@ Future<String?> exportBackupFile(BuildContext context, LocalStore store) async {
   } catch (failure) {
     throw StateError(tr('无法读取已安装模块，尚未写出备份文件：{0}', [failure]));
   }
-  final content = await store.exportBackup(modules: modules);
+  final packages = <BackupModulePackage>[];
+  for (final id in modules) {
+    try {
+      packages.add(await repository.exportModulePackage(id));
+    } catch (failure) {
+      throw StateError(tr('无法读取模块 {0}，尚未写出备份文件：{1}', [id, failure]));
+    }
+  }
+  final content = await store.exportBackup(
+    modules: modules,
+    modulePackages: packages,
+  );
   final saved = await _runFilePicker(
     () => FilePicker.saveFile(
       fileName:
