@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -159,6 +160,59 @@ func (engine *nativeEngine) installModule(token string) (map[string]any, error) 
 		return nil, errors.New("模块已写入但未能加载，详见诊断日志")
 	}
 	return map[string]any{"source": id, "sources": engine.sourceList()}, nil
+}
+
+// exportModulePackage 把已安装模块打回成 zip（manifest.json + main.js），
+// 供备份导出时直接带上模块文件；恢复时走 prepareModule(file:) 原样装回。
+func (engine *nativeEngine) exportModulePackage(id string) (map[string]any, error) {
+	if !moduleIDPattern.MatchString(id) {
+		return nil, errors.New("模块标识无效")
+	}
+	dir := filepath.Join(engine.downloader.moduleRoot(), id)
+	module, err := readModule(dir)
+	if err != nil {
+		return nil, err
+	}
+	manifest, err := os.ReadFile(filepath.Join(dir, moduleManifest))
+	if err != nil {
+		return nil, err
+	}
+	code, err := os.ReadFile(filepath.Join(dir, moduleEntry))
+	if err != nil {
+		return nil, err
+	}
+	var buffer bytes.Buffer
+	archive := zip.NewWriter(&buffer)
+	for _, file := range []struct {
+		name    string
+		content []byte
+	}{
+		{moduleManifest, manifest},
+		{moduleEntry, code},
+	} {
+		writer, err := archive.Create(file.name)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := writer.Write(file.content); err != nil {
+			return nil, err
+		}
+	}
+	if err := archive.Close(); err != nil {
+		return nil, err
+	}
+	adult := false
+	if module.manifest.Adult != nil {
+		adult = *module.manifest.Adult
+	}
+	return map[string]any{
+		"id":          module.manifest.ID,
+		"name":        module.manifest.Name,
+		"version":     module.manifest.Version,
+		"description": module.manifest.Description,
+		"adult":       adult,
+		"package":     base64.StdEncoding.EncodeToString(buffer.Bytes()),
+	}, nil
 }
 
 func (engine *nativeEngine) uninstallModule(name string) (map[string]any, error) {

@@ -14,6 +14,7 @@ import 'local_profiles.dart';
 import 'local_snapshot.dart';
 import 'models.dart';
 import 'playback_preferences.dart';
+import 'source_modules.dart';
 import 'theme_color.dart';
 import 'webdav_sync_data.dart';
 
@@ -466,6 +467,14 @@ class LocalStore extends ChangeNotifier {
     final modules = _restoredModules;
     _restoredModules = const [];
     return modules;
+  }
+
+  List<BackupModulePackage> _restoredModulePackages = const [];
+
+  List<BackupModulePackage> takeRestoredModulePackages() {
+    final packages = _restoredModulePackages;
+    _restoredModulePackages = const [];
+    return packages;
   }
 
   Map<String, FollowCheck> get followChecks => Map.of(_followChecks);
@@ -1439,7 +1448,10 @@ class LocalStore extends ChangeNotifier {
     _notify();
   });
 
-  Future<String> exportBackup({Iterable<String> modules = const []}) async {
+  Future<String> exportBackup({
+    Iterable<String> modules = const [],
+    Iterable<BackupModulePackage> modulePackages = const [],
+  }) async {
     await _writes.catchError((Object _) {});
     _requireAdmin();
     final libraries = <String, Object?>{};
@@ -1488,6 +1500,7 @@ class LocalStore extends ChangeNotifier {
       'sourceSwitches': _map(_settings['sourceSwitches']),
       'sourceOrder': sourceOrder,
       'modules': modules.where(validSourceId).toSet().toList(),
+      'modulePackages': [for (final entry in modulePackages) entry.toJson()],
       'libraries': libraries,
     });
     if (utf8.encode(content).length > 8 * 1024 * 1024) {
@@ -1556,6 +1569,25 @@ class LocalStore extends ChangeNotifier {
           modules.length > 100 ||
           modules.any((id) => id is! String || !validSourceId(id))) {
         throw FormatException(tr('备份模块列表无效'));
+      }
+    }
+    if (data['modulePackages'] case final Object packages) {
+      if (packages is! List ||
+          packages.length > 100 ||
+          packages.any(
+            (entry) =>
+                entry is! Map ||
+                entry['id'] is! String ||
+                !validSourceId(entry['id'] as String) ||
+                entry['package'] is! String ||
+                (entry['package'] as String).isEmpty ||
+                (entry.containsKey('name') && entry['name'] is! String) ||
+                (entry.containsKey('version') && entry['version'] is! String) ||
+                (entry.containsKey('description') &&
+                    entry['description'] is! String) ||
+                (entry.containsKey('adult') && entry['adult'] is! bool),
+          )) {
+        throw FormatException(tr('备份模块文件无效'));
       }
     }
     final libraries = data['libraries'] as Map;
@@ -1657,6 +1689,11 @@ class LocalStore extends ChangeNotifier {
     await _initialize();
     _restoredModules = [
       if (data['modules'] case final List modules) ...modules.cast<String>(),
+    ];
+    _restoredModulePackages = [
+      if (data['modulePackages'] case final List packages)
+        for (final entry in packages)
+          BackupModulePackage.fromJson(Map<String, dynamic>.from(entry as Map)),
     ];
     _epoch++;
     _notify();

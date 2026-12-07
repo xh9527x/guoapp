@@ -197,6 +197,7 @@ const englishTexts = <String, String>{
   '备份站源设置无效': 'Invalid source settings in backup',
   '备份站源顺序无效': 'Invalid source order in backup',
   '备份模块列表无效': 'Invalid module list in backup',
+  '备份模块文件无效': 'Invalid module files in backup',
   '备份记录过多': 'Too many records in backup',
   '备份追剧状态无效': 'Invalid follow state in backup',
   '备份搜索记录无效': 'Invalid search history in backup',
@@ -538,6 +539,10 @@ const englishTexts = <String, String>{
   '{0} 个失败：{1}': '{0} failed: {1}',
   '无法读取模块仓库，备份里的模块未安装：{0}':
       'Can\'t read the module repository; modules in the backup weren\'t installed: {0}',
+  '备份里的 {0} 个模块不在仓库里，也没有备份文件，需要手动安装。':
+      '{0} modules in the backup aren\'t in the repository and have no backed-up files; install them manually.',
+  '模块仓库暂时读不到，只安装备份里带文件的模块。':
+      'The module repository is unreachable; only modules with backed-up files will be installed.',
   '安装备份里的模块？': 'Install modules from the backup?',
   '备份里有 {0} 个模块本机还没有安装，安装后按备份里的站源开关启用。':
       'The backup has {0} modules not installed on this device. Once installed, they\'re enabled according to the backup\'s source switches.',
@@ -789,6 +794,8 @@ const englishTexts = <String, String>{
       'This device has no system file manager, so files can\'t be chosen or saved',
   '无法读取已安装模块，尚未写出备份文件：{0}':
       'Can\'t read installed modules; no backup file was written: {0}',
+  '无法读取模块 {0}，尚未写出备份文件：{1}':
+      'Can\'t read module {0}; no backup file was written: {1}',
   '备份已保存': 'Backup saved',
   '备份文件过大或无法读取': 'The backup file is too large or can\'t be read',
   '恢复备份？': 'Restore backup?',
