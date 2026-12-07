@@ -372,17 +372,8 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
     _say(target == VideoFit.crop ? tr('画面比例：裁切，双指捏合恢复') : tr('画面比例：自动'));
   }
 
-  void _toggleControls() {
-    if (_chromeShown &&
-        !_session.paused &&
-        _session.ready &&
-        !_session.stalled) {
-      _idleTimer?.cancel();
-      setState(() => _idle = true);
-    } else {
-      _wake();
-    }
-  }
+  /// 单击：播放/暂停（竖屏短剧的点按习惯；暂停后播控自动出现）。
+  void _tapPlayback() => _session.togglePlayback();
 
   void _tapUp(TapUpDetails details, double width) {
     final x = details.localPosition.dx;
@@ -404,7 +395,7 @@ class _PortraitPlayerPageState extends State<PortraitPlayerPage>
       }
       return;
     }
-    _tapTimer = Timer(const Duration(milliseconds: 300), _toggleControls);
+    _tapTimer = Timer(const Duration(milliseconds: 300), _tapPlayback);
   }
 
   void _startStreak(int side) {
