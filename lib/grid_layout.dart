@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'app_language.dart';
 
 /// 列表封面比例：照搬播放设置的 VideoFit 思路，只留 5 档。
-/// 自由 = 自动，按原图比例；其余固定比例完整显示；裁剪 = 固定 2:3 框填满裁切（现状做法）。
+/// 自动：按原图比例；其余固定比例完整显示；裁剪 = 固定 2:3 框填满裁切（现状做法）。
 enum CoverFit {
-  free('自由'),
+  free('自动'),
   ratio16x9('16:9'),
   ratio4x3('4:3'),
   ratio2x3('2:3'),
@@ -18,13 +18,13 @@ enum CoverFit {
 
   static CoverFit byName(String? name) => CoverFit.values.firstWhere(
     (fit) => fit.name == name,
-    orElse: () => CoverFit.ratio16x9,
+    orElse: () => CoverFit.free,
   );
 }
 
-/// 每站源的列表布局：列数 + 封面比例。默认 3 列、16:9（Wu 2026-12-06 定）。
+/// 每站源的列表布局：列数 + 封面比例。默认 2 列、自动（Wu 2026-12-07 定）。
 class GridLayout {
-  const GridLayout({this.columns = 3, this.coverFit = CoverFit.ratio16x9});
+  const GridLayout({this.columns = 2, this.coverFit = CoverFit.free});
 
   final int columns;
   final CoverFit coverFit;
@@ -42,7 +42,7 @@ class GridLayout {
   factory GridLayout.fromJson(Object? value) {
     if (value is! Map) return const GridLayout();
     final columns = value['columns'];
-    final parsed = columns is int ? columns : 3;
+    final parsed = columns is int ? columns : 2;
     return GridLayout(
       columns: parsed < 1
           ? 1
@@ -54,7 +54,7 @@ class GridLayout {
   }
 }
 
-/// 封面框宽高比（宽/高）。自由档取该站源封面的多数比例
+/// 封面框宽高比（宽/高）。自动档取该站源封面的多数比例
 ///（见 CatalogUpdates.coverAspect；站内封面基本统一，多数即代表整站）。
 double coverAspectFor(CoverFit fit, double naturalAspect) => switch (fit) {
   CoverFit.free => naturalAspect,
