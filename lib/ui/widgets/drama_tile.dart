@@ -49,11 +49,14 @@ class _PosterButtonState extends State<_PosterButton> {
   Widget build(BuildContext context) {
     final visible = focusVisible(_focused);
     final layer = _pressed ? 0.12 : (_hovered ? 0.08 : 0.0);
+    // 桌面端不用长按：长按会抢标题拖动的手势（按住半秒长按先赢，拖动就死了）；
+    // 追剧走右键（onSecondaryTap），手机、平板长按不动。
+    final desktop = AppScope.formFactorOf(context) == FormFactor.window;
     final button = InkWell(
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       onTap: widget.onTap,
-      onLongPress: widget.onMore,
+      onLongPress: desktop ? null : widget.onMore,
       onSecondaryTap: widget.onMore,
       onFocusChange: (focused) => setState(() => _focused = focused),
       onHover: (hovered) => setState(() => _hovered = hovered),
