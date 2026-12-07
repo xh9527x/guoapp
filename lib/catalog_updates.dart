@@ -14,7 +14,7 @@ class CatalogUpdates extends ChangeNotifier {
 
   int coverRevision(String id) => _coverRetries[id] ?? 0;
 
-  /// 该站源封面的多数宽高比（宽/高），自由档用它定格子高度。
+  /// 该站源封面的多数宽高比（宽/高），自动档用它定格子高度。
   /// 站内封面基本统一，多数即代表整站；没采到样时默认 16:9。
   double coverAspect(String source) => switch (_coverAspectMajority[source]) {
     '23' => 2 / 3,

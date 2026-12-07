@@ -348,7 +348,7 @@ class _CoverImageState extends State<CoverImage> {
     );
   }
 
-  /// 解码一次封面尺寸，报给站源的多数比例统计（自由档定格子高度用）。
+  /// 解码一次封面尺寸，报给站源的多数比例统计（自动档定格子高度用）。
   /// 每文件只报一次；多数桶变化时 CatalogUpdates 才通知，不会抖动。
   void _noteAspect(String path) {
     if (_aspectReportedFor == path) return;

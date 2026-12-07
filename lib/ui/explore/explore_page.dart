@@ -208,7 +208,7 @@ class ExplorePageState extends State<ExplorePage> {
           ),
         );
       }
-      // 本站源的列表布局（列数 + 封面比例，按站源记；自由档的格子高度
+      // 本站源的列表布局（列数 + 封面比例，按站源记；自动档的格子高度
       // 取该站源封面的多数比例，见 CatalogUpdates.coverAspect）。
       final layout = widget.store.gridLayoutFor(source.id);
       final coverAspect = coverAspectFor(
