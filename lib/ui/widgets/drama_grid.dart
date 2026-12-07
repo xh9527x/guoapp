@@ -177,6 +177,7 @@ class AdaptivePosterGridDelegate extends SliverGridDelegate {
             textScaler: textScaler,
             television: television,
             coverAspect: coverAspect,
+            desktop: formFactor == FormFactor.window,
           )
         : ProgressPoster.extentForMetrics(
             tileWidth,

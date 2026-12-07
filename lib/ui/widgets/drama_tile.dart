@@ -160,6 +160,12 @@ Widget _draggableTitleLine(
   ),
 );
 
+/// 标题行：桌面端固定两行自动换行（不拖动）；手机、平板单行可拖动。
+Widget _titleLine(BuildContext context, String text, TextStyle style) =>
+    AppScope.formFactorOf(context) == FormFactor.window
+    ? _line(context, text, style, 2)
+    : _draggableTitleLine(context, text, style);
+
 class DramaTile extends StatelessWidget {
   const DramaTile({
     super.key,
@@ -212,6 +218,7 @@ class DramaTile extends StatelessWidget {
     textScaler: MediaQuery.textScalerOf(context),
     television: AppScope.of(context).television,
     coverAspect: coverAspect,
+    desktop: AppScope.formFactorOf(context) == FormFactor.window,
   );
 
   static double extentForMetrics(
@@ -219,8 +226,11 @@ class DramaTile extends StatelessWidget {
     required TextScaler textScaler,
     required bool television,
     double coverAspect = 2 / 3,
+    bool desktop = false,
   }) {
-    final title = textScaler.scale(television ? 15 : 14) * 1.3;
+    // 桌面端片名占两行，卡片高度跟着留两行；手机、平板仍是一行。
+    final title =
+        textScaler.scale(television ? 15 : 14) * 1.3 * (desktop ? 2 : 1);
     final subtitle = textScaler.scale(television ? 13 : 12) * 1.3;
     return (width / coverAspect + 9 + title + 4 + subtitle).ceilToDouble();
   }
@@ -251,11 +261,7 @@ class DramaTile extends StatelessWidget {
     caption: [
       const SizedBox(height: 9),
       if (subtitle case final subtitle?) ...[
-        _draggableTitleLine(
-          context,
-          drama.title,
-          titleStyle(context, watched: watched),
-        ),
+        _titleLine(context, drama.title, titleStyle(context, watched: watched)),
         const SizedBox(height: 4),
         _line(context, subtitle, subtitleStyle(context), 1),
       ] else
@@ -264,7 +270,7 @@ class DramaTile extends StatelessWidget {
           builder: (translation) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _draggableTitleLine(
+              _titleLine(
                 context,
                 drama.title,
                 titleStyle(context, watched: watched),
@@ -276,7 +282,7 @@ class DramaTile extends StatelessWidget {
           placeholder: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _draggableTitleLine(
+              _titleLine(
                 context,
                 drama.title,
                 titleStyle(context, watched: watched),
