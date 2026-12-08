@@ -48,6 +48,7 @@ class _PlaybackRepository extends FakeRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
+    String? traceId,
   }) async {
     resolved.add((episode: episode.number, quality: quality));
     if (resolveFailure.isNotEmpty) throw AppFailure(resolveFailure);
@@ -55,7 +56,7 @@ class _PlaybackRepository extends FakeRepository {
   }
 
   @override
-  Future<PlaybackPlan> fallback(PlaybackPlan current) async {
+  Future<PlaybackPlan> fallback(PlaybackPlan current, {String? traceId}) async {
     fallbacks++;
     return _plan(route: current.routeIndex + 1);
   }

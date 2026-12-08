@@ -15,9 +15,15 @@ class PlaybackLoader {
     int quality = 0,
     bool localOnly = false,
     bool online = false,
+    String? traceId,
   }) => _load(() async {
     if (online) {
-      return repository.resolveOnline(drama, episode, quality: quality);
+      return repository.resolveOnline(
+        drama,
+        episode,
+        quality: quality,
+        traceId: traceId,
+      );
     }
     if (localOnly) {
       final plan = await repository.localPlayback(drama, episode);
@@ -26,11 +32,16 @@ class PlaybackLoader {
       }
       return plan;
     }
-    return repository.resolve(drama, episode, quality: quality);
+    return repository.resolve(
+      drama,
+      episode,
+      quality: quality,
+      traceId: traceId,
+    );
   });
 
-  Future<PlaybackPlan?> fallback(PlaybackPlan current) =>
-      _load(() => repository.fallback(current));
+  Future<PlaybackPlan?> fallback(PlaybackPlan current, {String? traceId}) =>
+      _load(() => repository.fallback(current, traceId: traceId));
 
   Future<PlaybackPlan?> use(PlaybackPlan prepared) =>
       _load(() async => prepared);
