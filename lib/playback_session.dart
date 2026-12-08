@@ -84,6 +84,7 @@ class PlaybackSession extends ChangeNotifier {
     required int index,
     double position = 0,
     bool autoplay = true,
+    this.traceId,
   }) : _engaged = autoplay,
        _index = index,
        _epoch = store.profileEpoch {
@@ -315,6 +316,8 @@ class PlaybackSession extends ChangeNotifier {
   final AppRepository repository;
   final LocalStore store;
   DramaDetail detail;
+  // 播放链追踪：详情页生成的 traceId，随 resolve 调用透传给核心。
+  final String? traceId;
   Player _player;
   Player? _standby;
   final Player Function()? _nativeFallback;
@@ -1217,7 +1220,7 @@ class PlaybackSession extends ChangeNotifier {
       });
       if (!_current(ticket)) return;
       prepared = retained != null
-          ? await _loader.fallback(retained!)
+          ? await _loader.fallback(retained!, traceId: traceId)
           : warmed != null
           ? await _loader.use(warmed)
           : await _loader.load(
@@ -1225,6 +1228,7 @@ class PlaybackSession extends ChangeNotifier {
               detail.episodes[index],
               quality: _quality,
               online: _online,
+              traceId: traceId,
             );
       if (prepared == null) return;
       final plan = prepared;

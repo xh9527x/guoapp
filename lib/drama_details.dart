@@ -10,7 +10,7 @@ import 'models.dart';
 const episodeGroupSize = 30;
 
 class DramaDetails extends ChangeNotifier {
-  DramaDetails(this.repository, this.store, Drama drama)
+  DramaDetails(this.repository, this.store, Drama drama, {this.traceId})
     : _drama = repository.catalogUpdates.current(drama),
       _epoch = store.profileEpoch {
     store.addListener(_onStoreChanged);
@@ -18,6 +18,8 @@ class DramaDetails extends ChangeNotifier {
   }
   final AppRepository repository;
   final LocalStore store;
+  // 播放链追踪：详情页生成的 traceId，随 detail 调用透传给核心。
+  final String? traceId;
   final int _epoch;
   Drama _drama;
   List<Episode> _episodes = const [];
@@ -79,7 +81,7 @@ class DramaDetails extends ChangeNotifier {
       unawaited(_loadSeasons(generation));
     }
     try {
-      final detail = await repository.detail(_drama);
+      final detail = await repository.detail(_drama, traceId: traceId);
       if (!_current(generation)) return;
       _drama = repository.catalogUpdates.current(_drama).merge(detail.drama);
       _episodes = detail.episodes;
