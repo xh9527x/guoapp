@@ -1037,6 +1037,11 @@ const englishTexts = <String, String>{
   '无法打开浏览器，链接已复制': 'Can\'t open the browser; link copied',
   '播放调试日记': 'Playback debug logs',
   '查看并复制运行与播放日志': 'View and copy app and playback logs',
+  '播放链追踪': 'Playback chain trace',
+  '从详情页到播放的取址链：只保留点过播放或详情加载失败的记录，最近 5 条':
+      'The fetch chain from detail page to playback: only plays and failed detail loads are kept, latest 5',
+  '追踪已复制': 'Trace copied',
+  '暂无追踪记录': 'No traces yet',
   '检查更新': 'Check for updates',
   '检查中': 'Checking',
   '导出备份': 'Export backup',
