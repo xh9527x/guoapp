@@ -10,7 +10,7 @@ name: Dev build
 
 on:
   push:
-    branches: [win-grid]
+    branches: [win-grid, play-trace]
 
 permissions:
   contents: read
