@@ -30,6 +30,7 @@ import 'backup_actions.dart';
 import 'boss_key_tile.dart';
 import 'data_card.dart';
 import 'diary_view.dart';
+import 'trace_view.dart';
 import 'settings_rows.dart';
 import 'player_bindings_settings.dart';
 import 'storage_view.dart';
@@ -298,7 +299,8 @@ class SettingsSection extends StatelessWidget {
                   preferences.preload &&
                   preferences.preopens(television: television),
               onChanged: preferences.preload
-                  ? (value) => savePreferences(preferences.copyWith(preopen: value))
+                  ? (value) =>
+                        savePreferences(preferences.copyWith(preopen: value))
                   : null,
             ),
           ?_editorError(),
@@ -507,8 +509,10 @@ class SettingsSection extends StatelessWidget {
                   : tr('需先开启封面模糊按钮'),
               value: store.blurCoversButton && store.blurAllCovers,
               onChanged: store.blurCoversButton
-                  ? (value) =>
-                        saveSetting(context, () => store.setBlurAllCovers(value))
+                  ? (value) => saveSetting(
+                      context,
+                      () => store.setBlurAllCovers(value),
+                    )
                   : null,
             ),
             ValueTile<String>(
@@ -854,6 +858,11 @@ class SettingsSection extends StatelessWidget {
             title: tr('播放调试日记'),
             subtitle: tr('查看并复制运行与播放日志'),
             onTap: () => open(tr('播放调试日记'), (_) => const DiaryView()),
+          ),
+          SettingsTile(
+            title: tr('播放链追踪'),
+            subtitle: tr('从详情页到播放的取址链：只保留点过播放或详情加载失败的记录，最近 5 条'),
+            onTap: () => open(tr('播放链追踪'), (_) => const TraceView()),
           ),
         ],
       ),
