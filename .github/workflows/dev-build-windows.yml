@@ -8,7 +8,7 @@ name: Dev build Windows
 
 on:
   push:
-    branches: [win-grid]
+    branches: [win-grid, play-trace]
 
 permissions:
   contents: read
