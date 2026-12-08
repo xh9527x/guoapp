@@ -260,7 +260,8 @@ abstract class AppRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
-  }) => resolve(drama, episode, quality: quality);
+    String? traceId,
+  }) => resolve(drama, episode, quality: quality, traceId: traceId);
   Future<AppUpdate?> checkUpdate(String version) async => null;
   Future<String> resolveUpdateDownload(String url) async => url;
   Future<void> reportUsage(String version) async {}
@@ -292,9 +293,16 @@ abstract class AppRepository {
   Future<String> cover(Drama drama, {bool force = false});
   bool coverCached(Drama drama) => false;
   String? knownCover(Drama drama) => null;
-  Future<DramaDetail> detail(Drama drama);
-  Future<PlaybackPlan> resolve(Drama drama, Episode episode, {int quality = 0});
-  Future<PlaybackPlan> fallback(PlaybackPlan current);
+  // 播放链追踪：详情页生成的 traceId，只在详情 → 播放这条链上透传给核心，
+  // 核心拿它给模块取页打标记；列表不传。
+  Future<DramaDetail> detail(Drama drama, {String? traceId});
+  Future<PlaybackPlan> resolve(
+    Drama drama,
+    Episode episode, {
+    int quality = 0,
+    String? traceId,
+  });
+  Future<PlaybackPlan> fallback(PlaybackPlan current, {String? traceId});
   Future<void> cancelPlayback();
   Future<void> release(String session);
 }
@@ -1219,9 +1227,14 @@ class NativeRepository extends AppRepository {
   }
 
   @override
-  Future<DramaDetail> detail(Drama drama) async => DramaDetail.fromJson(
-    await _call({'action': 'detail', 'drama': drama.toJson()}),
-  );
+  Future<DramaDetail> detail(Drama drama, {String? traceId}) async =>
+      DramaDetail.fromJson(
+        await _call({
+          'action': 'detail',
+          'drama': drama.toJson(),
+          'traceId': ?traceId,
+        }),
+      );
 
   @override
   Future<List<DramaSeason>> seasons(Drama drama) async {
@@ -1237,6 +1250,7 @@ class NativeRepository extends AppRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
+    String? traceId,
   }) async => PlaybackPlan.fromJson(
     await _call({
       'action': 'resolve',
@@ -1245,17 +1259,21 @@ class NativeRepository extends AppRepository {
       'index': episode.number,
       'quality': quality,
       'sequence': ++_playbackSequence,
+      'traceId': ?traceId,
     }),
   );
   @override
-  Future<PlaybackPlan> fallback(PlaybackPlan current) async =>
-      PlaybackPlan.fromJson(
-        await _call({
-          'action': 'fallback',
-          'session': current.session,
-          'sequence': ++_playbackSequence,
-        }),
-      );
+  Future<PlaybackPlan> fallback(
+    PlaybackPlan current, {
+    String? traceId,
+  }) async => PlaybackPlan.fromJson(
+    await _call({
+      'action': 'fallback',
+      'session': current.session,
+      'sequence': ++_playbackSequence,
+      'traceId': ?traceId,
+    }),
+  );
   @override
   Future<void> cancelPlayback() async {
     await _call({'action': 'cancelPlayback', 'sequence': ++_playbackSequence});
@@ -1447,6 +1465,7 @@ class NativeRepository extends AppRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
+    String? traceId,
   }) async => PlaybackPlan.fromJson(
     await _call({
       'action': 'resolve',
@@ -1456,6 +1475,7 @@ class NativeRepository extends AppRepository {
       'quality': quality,
       'force': true,
       'sequence': ++_playbackSequence,
+      'traceId': ?traceId,
     }),
   );
 

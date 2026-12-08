@@ -42,6 +42,7 @@ class PlaybackHandle {
     bool autoplay = true,
     bool preopen = true,
     bool television = false,
+    this.traceId,
   }) {
     final preferences = store.playbackPreferences;
     final decoder = preferences.televisionDecoder;
@@ -70,8 +71,12 @@ class PlaybackHandle {
       index: index,
       position: position,
       autoplay: autoplay,
+      traceId: traceId,
     );
   }
+
+  // 播放链追踪：详情页生成的 traceId，随 resolve 调用透传给核心。
+  final String? traceId;
 
   late final PlaybackSession session;
   final _videos = <Player, VideoController>{};
