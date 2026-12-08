@@ -43,8 +43,13 @@ class PlayTrace {
 
   String get outcome => played ? '已播放' : '详情失败';
 
-  String get header =>
-      '$outcome · ${source.isEmpty ? dramaId : '$source:$dramaId'} · ${_clock(startedAt)}';
+  // dramaId 本来就是 source:sourceId 的形式（ProviderDramaID），再拼 source 会重复。
+  String get header {
+    final who = source.isEmpty || dramaId.startsWith('$source:')
+        ? dramaId
+        : '$source:$dramaId';
+    return '$outcome · $who · ${_clock(startedAt)}';
+  }
 }
 
 class TraceService {

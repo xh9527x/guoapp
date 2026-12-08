@@ -72,6 +72,12 @@ void main() {
     expect(TraceService.traces.last.id, 'tr-play');
     expect(TraceService.traces.last.played, isTrue);
     expect(TraceService.traces.last.lines.length, 3);
+    // dramaId 本身已带站源前缀，标题不能再拼一遍：sextb:nitr-041-rm，不是 sextb:sextb:nitr-041-rm。
+    expect(
+      TraceService.traces.last.header,
+      contains('已播放 · sextb:nitr-041-rm · '),
+    );
+    expect(TraceService.traces.last.header, isNot(contains('sextb:sextb:')));
     expect(TraceService.traces.last.lines[1].label, '模块');
     expect(TraceService.traces.last.lines[1].text, contains('ok 231ms'));
     expect(TraceService.fullText, contains('详情失败'));
