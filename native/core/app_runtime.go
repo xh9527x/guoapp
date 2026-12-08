@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,19 +26,19 @@ type Config struct {
 }
 
 type Downloader struct {
-	rankings          rankingCache
-	cfg               Config
-	client            *http.Client
-	reserveMu         sync.Mutex
-	reserveNext       uint64
-	reservations      map[uint64]func()
-	providerMu        sync.Mutex
-	providerHosts     map[string]string
-	providersMu       sync.Mutex
-	providers         map[string]Provider
-	providerRevisions map[string]uint64
-	limiter           *requestLimiter
-	proxyRouter       *proxyRouter
+	rankings           rankingCache
+	cfg                Config
+	client             *http.Client
+	reserveMu          sync.Mutex
+	reserveNext        uint64
+	reservations       map[uint64]func()
+	providerMu         sync.Mutex
+	providerHosts      map[string]string
+	providersMu        sync.Mutex
+	providers          map[string]Provider
+	providerRevisions  map[string]uint64
+	limiter            *requestLimiter
+	proxyRouter        *proxyRouter
 	directOnce         sync.Once
 	direct             *http.Client
 	diagnostics        *diagnosticLog
@@ -95,6 +96,7 @@ type nativeInput struct {
 	Index           int                     `json:"index"`
 	Quality         int                     `json:"quality"`
 	Session         string                  `json:"session"`
+	TraceID         string                  `json:"traceId,omitempty"`
 	Sequence        int64                   `json:"sequence"`
 	Force           bool                    `json:"force"`
 	Bundled         bool                    `json:"bundled"`
@@ -490,7 +492,10 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "prepareCover":
 		return engine.prepareCover(ctx, input.Drama)
 	case "detail":
-		return engine.nativeDetail(ctx, input.Drama)
+		ctx = withTraceID(ctx, input.TraceID)
+		result, err := engine.nativeDetail(ctx, input.Drama)
+		engine.recordTrace("trace.detail", input, result, err)
+		return result, err
 	case "seasons":
 		return engine.nativeSeasons(ctx, input.Drama)
 	case "metadata":
@@ -500,15 +505,21 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "followSeasons":
 		return engine.nativeFollowSeasons(ctx, input.Drama)
 	case "resolve", "fallback":
+		ctx = withTraceID(ctx, input.TraceID)
 		playback, finish, err := engine.nativeBeginPlayback(ctx, input.Sequence)
 		if err != nil {
+			engine.recordTrace("trace.resolve", input, nil, err)
 			return nil, err
 		}
 		defer finish()
 		if input.Action == "fallback" {
-			return engine.nativeNextPlayback(playback, input.Session)
+			result, err := engine.nativeNextPlayback(playback, input.Session)
+			engine.recordTrace("trace.resolve", input, result, err)
+			return result, err
 		}
-		return engine.nativeResolve(playback, input)
+		result, err := engine.nativeResolve(playback, input)
+		engine.recordTrace("trace.resolve", input, result, err)
+		return result, err
 	case "cancelPlayback":
 		engine.nativeCancelPlayback(input.Sequence)
 		return true, nil
@@ -649,6 +660,32 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 	}
 	engine.saveCatalogCache(cacheKey, &result)
 	return result, nil
+}
+
+// 播放链追踪的起止事件：只在 Dart 侧跟了 traceId 时才记（详情页进 → 点播放），列表不记。
+// 详情成功时带章节数（0 章节走 nativeDetail 的报错分支）；播放成功只记 ok——
+// 地址有没有拿到、哪一步失败，看同一 traceId 下的 module.fetch。
+func (engine *nativeEngine) recordTrace(event string, input nativeInput, result any, err error) {
+	if input.TraceID == "" || engine.downloader == nil {
+		return
+	}
+	level := "info"
+	message := "ok"
+	if err != nil {
+		level = "error"
+		message = err.Error()
+	} else if event == "trace.detail" {
+		if m, ok := result.(map[string]any); ok {
+			if chapters, ok := m["chapters"].([]Chapter); ok {
+				message = fmt.Sprintf("ok chapters=%d", len(chapters))
+			}
+		}
+	}
+	engine.downloader.recordDiagnostic(diagnosticEvent{
+		Time: time.Now(), Level: level, Event: event,
+		Source: SourceFromDramaID(input.Drama.ID), DramaID: input.Drama.ID,
+		TraceID: input.TraceID, Message: message,
+	})
 }
 
 func (engine *nativeEngine) nativeDetail(ctx context.Context, drama LibraryDrama) (any, error) {

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,26 @@ import (
 )
 
 const diagnosticLogBytes = 10 * 1024 * 1024
+
+// 播放链追踪：详情页进 → 点播放 → 取地址的整条链用一个 traceId 串起来。
+// traceId 由 Dart 侧详情页生成，随 detail/resolve 桥调用传过来，
+// 只在跟了 traceId 的调用里记模块取页——列表不记。
+type traceIDKey struct{}
+
+func withTraceID(ctx context.Context, id string) context.Context {
+	if id == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, traceIDKey{}, id)
+}
+
+func traceIDFrom(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	id, _ := ctx.Value(traceIDKey{}).(string)
+	return id
+}
 
 type diagnosticEvent struct {
 	HTTPStatus   int       `json:"httpStatus,omitempty"`
@@ -24,6 +45,7 @@ type diagnosticEvent struct {
 	Source       string    `json:"source,omitempty"`
 	DramaID      string    `json:"dramaId,omitempty"`
 	Host         string    `json:"host,omitempty"`
+	TraceID      string    `json:"traceId,omitempty"`
 	Message      string    `json:"message"`
 }
 
