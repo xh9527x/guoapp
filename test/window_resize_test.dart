@@ -155,10 +155,17 @@ void main() {
 
       var tileBuilds = 0;
       var backdropBuilds = 0;
+      // 缩放时新进视口/缓存区的 tile 是首次构建，不算重建（封面比例
+      // 改版后格子变矮，缩放中会有新行进缓存区）；只统计缩放前已存在的
+      // tile 元素被重建。
+      final builtTileElements = <Element>{
+        ...find.byType(DramaTile, skipOffstage: false).evaluate(),
+        ...find.byType(ProgressPoster, skipOffstage: false).evaluate(),
+      };
       final previous = debugOnRebuildDirtyWidget;
       debugOnRebuildDirtyWidget = (element, _) {
         if (element.widget is DramaTile || element.widget is ProgressPoster) {
-          tileBuilds++;
+          if (builtTileElements.contains(element)) tileBuilds++;
         } else if (element.widget is CoverBackdrop) {
           backdropBuilds++;
         }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'models.dart';
@@ -8,6 +10,11 @@ class CatalogUpdates extends ChangeNotifier {
   final _dramaListeners = <String, List<VoidCallback>>{};
   final _coverAspectVotes = <String, Map<String, int>>{};
   final _coverAspectMajority = <String, String>{};
+  Timer? _aspectNotifyTimer;
+
+  /// 封面多数比例变化的专用通知：列表内容区只听这个，
+  /// 不被 publish 等无关通知带着重建网格。
+  final coverAspectChanges = ChangeNotifier();
   Drama? latest;
 
   Drama current(Drama drama) =>
@@ -55,8 +62,21 @@ class CatalogUpdates extends ChangeNotifier {
     });
     if (_coverAspectMajority[source] != top) {
       _coverAspectMajority[source] = top;
-      notifyListeners();
+      // 封面解码是爆发式的，多数桶可能连翻几次；合并通知，
+      // 免得网格在收敛前反复重建（窗口缩放时尤其明显）。
+      _aspectNotifyTimer?.cancel();
+      _aspectNotifyTimer = Timer(
+        const Duration(milliseconds: 250),
+        coverAspectChanges.notifyListeners,
+      );
     }
+  }
+
+  @override
+  void dispose() {
+    _aspectNotifyTimer?.cancel();
+    coverAspectChanges.dispose();
+    super.dispose();
   }
 
   void publish(Drama drama, {bool retryCover = false}) {

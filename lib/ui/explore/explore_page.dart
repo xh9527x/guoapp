@@ -299,8 +299,10 @@ class ExplorePageState extends State<ExplorePage> {
                 // 布局设置（列数/封面比例）与封面多数比例变化时重建内容区。
                 child: ListenableBuilder(
                   listenable: Listenable.merge([
-                    widget.store,
-                    AppScope.of(context).repository.catalogUpdates,
+                    widget.store.gridLayoutChanges,
+                    AppScope.of(
+                      context,
+                    ).repository.catalogUpdates.coverAspectChanges,
                   ]),
                   builder: (context, _) {
                     final layout = widget.store.gridLayoutFor(source.id);

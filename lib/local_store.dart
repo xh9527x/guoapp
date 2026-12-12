@@ -622,19 +622,23 @@ class LocalStore extends ChangeNotifier {
   List<String> get sourceOrder =>
       _list(_settings['sourceOrder']).whereType<String>().toList();
 
-  /// 每站源的列表布局（列数 + 封面比例），默认 3 列、16:9。
+  /// 列表布局变化的专用通知：列表内容区只听这个，
+  /// 不被其它设置/历史变化带着重建网格。
+  final gridLayoutChanges = ChangeNotifier();
+
+  /// 每站源的列表布局（列数 + 封面比例），默认 2 列、自动。
   GridLayout gridLayoutFor(String source) =>
       GridLayout.fromJson(_map(_settings['gridLayouts'])[source]);
 
-  Future<void> setGridLayout(String source, GridLayout layout) {
+  Future<void> setGridLayout(String source, GridLayout layout) async {
     if (!validSourceId(source)) {
-      return Future.error(StateError(tr('站源无效')));
+      throw StateError(tr('站源无效'));
     }
     final layouts = {
       ..._map(_settings['gridLayouts']),
       source: layout.toJson(),
     };
-    return _setting('gridLayouts', layouts);
+    await _setting('gridLayouts', layouts);
   }
 
   Future<void> setSourceOrder(List<String> order) {
@@ -850,9 +854,14 @@ class LocalStore extends ChangeNotifier {
 
   Future<void> _saveSettings(Map<String, Object?> settings) async {
     await _write(_settingsFile, settings);
+    final layoutChanged = !identical(
+      settings['gridLayouts'],
+      _settings['gridLayouts'],
+    );
     _settings = settings;
     SourceSite.arrange(sourceOrder);
     _notify();
+    if (layoutChanged) gridLayoutChanges.notifyListeners();
   }
 
   Future<void> _setting(String key, Object value) =>
