@@ -524,7 +524,8 @@ class _DramaGridSkeletonState extends State<DramaGridSkeleton>
                 coverAspect: widget.coverAspect,
               ),
               itemCount: rows * columns,
-              itemBuilder: (context, _) => _SkeletonTile(fill: fill),
+              itemBuilder: (context, _) =>
+                  _SkeletonTile(fill: fill, coverAspect: widget.coverAspect),
             ),
           );
         },
@@ -534,8 +535,9 @@ class _DramaGridSkeletonState extends State<DramaGridSkeleton>
 }
 
 class _SkeletonTile extends StatelessWidget {
-  const _SkeletonTile({required this.fill});
+  const _SkeletonTile({required this.fill, this.coverAspect = 2 / 3});
   final Color fill;
+  final double coverAspect;
 
   @override
   Widget build(BuildContext context) {
@@ -564,7 +566,7 @@ class _SkeletonTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AspectRatio(
-          aspectRatio: 2 / 3,
+          aspectRatio: coverAspect,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: fill,
@@ -574,7 +576,8 @@ class _SkeletonTile extends StatelessWidget {
         ),
         const SizedBox(height: 9),
         bar(title, .9),
-        bar(title, .6),
+        // 桌面端片名两行，骨架跟着留两行；手机、平板一行。
+        if (AppScope.formFactorOf(context) == FormFactor.window) bar(title, .6),
         const SizedBox(height: 4),
         bar(subtitle, .4),
       ],

@@ -384,8 +384,8 @@ class ExplorePageState extends State<ExplorePage> {
   ) {
     return ListenableBuilder(
       listenable: Listenable.merge([
-        widget.store,
-        AppScope.of(context).repository.catalogUpdates,
+        widget.store.gridLayoutChanges,
+        AppScope.of(context).repository.catalogUpdates.coverAspectChanges,
       ]),
       builder: (context, _) {
         final layout = widget.store.gridLayoutFor(source.id);
