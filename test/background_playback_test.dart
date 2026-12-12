@@ -18,6 +18,7 @@ class _TestRepository extends FakeRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
+    String? traceId,
   }) async {
     _nextSession++;
     return PlaybackPlan(
