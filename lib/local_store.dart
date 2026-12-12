@@ -654,6 +654,40 @@ class LocalStore extends ChangeNotifier {
     });
   }
 
+  /// 模块安装时间（epoch 毫秒），供模块列表「最近安装」排序。
+  /// 旧版本装的模块没有记录，返回 null，排序时排在最后。
+  int? moduleInstalledAt(String id) =>
+      switch (_map(_settings['moduleInstalledAt'])[id]) {
+        final int at => at,
+        _ => null,
+      };
+
+  Future<void> recordModuleInstalled(String id) {
+    if (!validSourceId(id)) {
+      return Future.error(StateError(tr('站源无效')));
+    }
+    final epoch = _epoch;
+    return _queue(() async {
+      _requireAdmin();
+      if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      final times = {
+        ..._map(_settings['moduleInstalledAt']),
+        id: DateTime.now().millisecondsSinceEpoch,
+      };
+      await _saveSettings({..._settings, 'moduleInstalledAt': times});
+    });
+  }
+
+  Future<void> forgetModuleInstalled(String id) {
+    final epoch = _epoch;
+    return _queue(() async {
+      _requireAdmin();
+      if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      final times = {..._map(_settings['moduleInstalledAt'])}..remove(id);
+      await _saveSettings({..._settings, 'moduleInstalledAt': times});
+    });
+  }
+
   List<String> _restoredModules = const [];
 
   List<String> takeRestoredModules() {
@@ -1812,6 +1846,7 @@ class LocalStore extends ChangeNotifier {
       'forceLogin': forceLogin,
       'sourceSwitches': _map(_settings['sourceSwitches']),
       'sourceOrder': sourceOrder,
+      'moduleInstalledAt': _map(_settings['moduleInstalledAt']),
       'modules': modules.where(validSourceId).toSet().toList(),
       'modulePackages': [for (final entry in modulePackages) entry.toJson()],
       'libraries': libraries,
@@ -1970,6 +2005,8 @@ class LocalStore extends ChangeNotifier {
         if (data['sourceSwitches'] case final Map switches)
           'sourceSwitches': switches,
         if (data['sourceOrder'] case final List order) 'sourceOrder': order,
+        if (data['moduleInstalledAt'] case final Map times)
+          'moduleInstalledAt': times,
         if (data['blurCoversLaunch'] case final String mode)
           'blurCoversLaunch': mode
         else if (data['blurCoversOnLaunch'] case final bool launch)

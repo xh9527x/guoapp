@@ -20,6 +20,11 @@ Future<String?> applyModuleInstall(
   bool enable = true,
 }) async {
   final id = await repository.installModule(module.token);
+  try {
+    await store.recordModuleInstalled(id);
+  } catch (_) {
+    // 安装时间只是列表排序用，记不上不影响安装本身。
+  }
   if (enable && !module.installed) {
     await store.setSourceEnabled(id, true);
   }
