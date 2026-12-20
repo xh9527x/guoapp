@@ -19,6 +19,7 @@ import 'models.dart';
 import 'page_animation.dart';
 import 'playback_preferences.dart';
 import 'source_modules.dart';
+import 'source_sort.dart';
 import 'theme_color.dart';
 import 'webdav_sync_data.dart';
 
@@ -635,6 +636,25 @@ class LocalStore extends ChangeNotifier {
 
   List<String> get sourceOrder =>
       _list(_settings['sourceOrder']).whereType<String>().toList();
+
+  /// 切换站源面板的排序偏好，默认自定义顺序正向（与旧版一致）。
+  SourceSort get sourcePickerSort => switch (_settings['sourcePickerSort']) {
+    'name' => SourceSort.name,
+    'date' => SourceSort.date,
+    'type' => SourceSort.type,
+    _ => SourceSort.custom,
+  };
+
+  bool get sourcePickerDescending =>
+      _settings['sourcePickerDescending'] == true;
+
+  Future<void> setSourcePickerSort(SourceSort sort, bool descending) => _queue(
+    () => _saveSettings({
+      ..._settings,
+      'sourcePickerSort': sort.name,
+      'sourcePickerDescending': descending,
+    }),
+  );
 
   /// 列表布局变化的专用通知：列表内容区只听这个，
   /// 不被其它设置/历史变化带着重建网格。
@@ -1947,6 +1967,8 @@ class LocalStore extends ChangeNotifier {
       'forceLogin': forceLogin,
       'sourceSwitches': _map(_settings['sourceSwitches']),
       'sourceOrder': sourceOrder,
+      'sourcePickerSort': sourcePickerSort.name,
+      'sourcePickerDescending': sourcePickerDescending,
       'moduleInstalledAt': _map(_settings['moduleInstalledAt']),
       'modules': modules.where(validSourceId).toSet().toList(),
       'modulePackages': [for (final entry in modulePackages) entry.toJson()],
@@ -2138,6 +2160,11 @@ class LocalStore extends ChangeNotifier {
         if (data['sourceSwitches'] case final Map switches)
           'sourceSwitches': switches,
         if (data['sourceOrder'] case final List order) 'sourceOrder': order,
+        if (data['sourcePickerSort'] case final String sort
+            when const {'custom', 'name', 'date', 'type'}.contains(sort))
+          'sourcePickerSort': sort,
+        if (data['sourcePickerDescending'] case final bool descending)
+          'sourcePickerDescending': descending,
         if (data['moduleInstalledAt'] case final Map times)
           'moduleInstalledAt': times,
         if (data['blurCoversLaunch'] case final String mode)

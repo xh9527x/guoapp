@@ -64,7 +64,7 @@ List<SourceModule> _arranged(List<SourceModule> modules, List<String> order) {
   return [for (final id in order) ?byId.remove(id), ...byId.values];
 }
 
-List<String> get _tabLabels => [tr('已安装'), tr('在线仓库'), tr('内置'), tr('手动')];
+List<String> get _tabLabels => [tr('已安装'), tr('手动'), tr('在线仓库'), tr('内置')];
 
 class _ModulesPageState extends State<ModulesPage>
     with SingleTickerProviderStateMixin {
@@ -728,7 +728,7 @@ class _ModulesPageState extends State<ModulesPage>
     ]);
   }
 
-  Widget? _refreshButton() => _tabs.index == 1
+  Widget? _refreshButton() => _tabs.index == 2
       ? BarButton(
           icon: Icons.refresh_rounded,
           tooltip: tr('刷新'),
@@ -752,7 +752,7 @@ class _ModulesPageState extends State<ModulesPage>
           .length;
     }
 
-    return [modules?.length, catalog(false), catalog(true), null];
+    return [modules?.length, null, catalog(false), catalog(true)];
   }
 
   Widget _countBadge(int count) {
@@ -780,6 +780,7 @@ class _ModulesPageState extends State<ModulesPage>
       controller: _tabs,
       isScrollable: true,
       tabAlignment: TabAlignment.start,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
       labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
       unselectedLabelStyle: const TextStyle(
         fontSize: 15,
@@ -809,9 +810,9 @@ class _ModulesPageState extends State<ModulesPage>
           controller: _tabs,
           children: [
             _installedTab(),
+            _manualTab(),
             _catalogTab(bundled: false),
             _catalogTab(bundled: true),
-            _manualTab(),
           ],
         ),
       ),
@@ -820,9 +821,9 @@ class _ModulesPageState extends State<ModulesPage>
 
   Widget _content() => switch (_tabs.index) {
     0 => _installedTab(),
-    1 => _catalogTab(bundled: false),
-    2 => _catalogTab(bundled: true),
-    _ => _manualTab(),
+    1 => _manualTab(),
+    2 => _catalogTab(bundled: false),
+    _ => _catalogTab(bundled: true),
   };
 
   void _select(int index) => _tabs.index = index;
