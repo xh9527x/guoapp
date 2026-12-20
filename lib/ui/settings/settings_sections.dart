@@ -31,7 +31,7 @@ import 'backup_actions.dart';
 import 'boss_key_tile.dart';
 import 'data_card.dart';
 import 'diary_view.dart';
-import 'trace_view.dart';
+import 'capture_view.dart';
 import 'settings_rows.dart';
 import 'player_bindings_settings.dart';
 import 'storage_view.dart';
@@ -878,11 +878,8 @@ class SettingsSection extends StatelessWidget {
             subtitle: tr('查看并复制运行与播放日志'),
             onTap: () => open(tr('播放调试日记'), (_) => const DiaryView()),
           ),
-          SettingsTile(
-            title: tr('播放链追踪'),
-            subtitle: tr('从详情页到播放的取址链：只保留点过播放或详情加载失败的记录，最近 5 条'),
-            onTap: () => open(tr('播放链追踪'), (_) => const TraceView()),
-          ),
+          // 抓包替换播放链追踪；电视端不做，入口隐藏。
+          if (!AppScope.of(context).television) _CaptureTile(open: open),
         ],
       ),
       for (final links in _links)
@@ -914,6 +911,45 @@ class SettingsSection extends StatelessWidget {
       ).showSnackBar(SnackBar(content: Text(tr('无法打开浏览器，链接已复制'))));
     }
   }
+}
+
+class _CaptureTile extends StatefulWidget {
+  const _CaptureTile({required this.open});
+  final OpenSubpage open;
+
+  @override
+  State<_CaptureTile> createState() => _CaptureTileState();
+}
+
+class _CaptureTileState extends State<_CaptureTile> {
+  String? _subtitle;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final result = await AppScope.of(context).repository.captureSettings();
+      if (!mounted) return;
+      setState(() {
+        _subtitle = result.settings.enabled
+            ? tr('记录中 · 模块的请求与响应全留档 · 已存 {0} 条', [result.stats.count])
+            : tr('模块的请求与响应全留档，辅助写模块');
+      });
+    } catch (_) {
+      // 读不到就用静态文案，不挡入口。
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingsTile(
+    title: tr('抓包'),
+    subtitle: _subtitle ?? tr('模块的请求与响应全留档，辅助写模块'),
+    onTap: () => widget.open(tr('抓包'), (_) => const CaptureView()),
+  );
 }
 
 class _UpdateCheckTile extends StatefulWidget {

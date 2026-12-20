@@ -109,7 +109,7 @@ func (engine *nativeEngine) nativeOpenPlayback(ctx context.Context, choice nativ
 	if err := stream.ensureLoopback(ctx); err != nil {
 		return nativePlan{}, err
 	}
-	plan.URL, choice.streamSession = stream.nativeOpen(choice.source, media)
+	plan.URL, choice.streamSession = stream.nativeOpen(choice.source, media, captureSessionIDOf(ctx))
 	if len(media.CENCKey) > 0 {
 		plan.DecryptedURL = plan.URL + "?decrypt=1"
 	}

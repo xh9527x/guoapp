@@ -169,7 +169,7 @@ func TestStreamAndDownloadRespectFilterHLSAdsSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stream.server.Close() })
-	entryURL, token := stream.nativeOpen("test", media)
+	entryURL, token := stream.nativeOpen("test", media, "")
 	t.Cleanup(func() { stream.nativeRelease(token) })
 	client := &http.Client{Timeout: 2 * time.Second}
 	fetchPlaylist := func() string {

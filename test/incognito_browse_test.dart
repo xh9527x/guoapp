@@ -38,7 +38,7 @@ class _TrackingRepository extends FakeRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
-    String? traceId,
+    String? captureSessionId,
   }) async => PlaybackPlan(
     url: 'https://media.test/${drama.id}/${episode.number}.m3u8',
     session: 'session-${drama.id}',

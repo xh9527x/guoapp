@@ -10,6 +10,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import 'app_language.dart';
+import 'capture_service.dart';
 import 'models.dart';
 import 'danmaku_models.dart';
 import 'background_downloads.dart';
@@ -207,6 +208,29 @@ abstract class AppRepository {
     DiaryService.add('[Video] $message');
   }
 
+  // 抓包：开关/容量/范围/脱敏设置、记录列表（元数据）、单条全文、清空。
+  Future<({CaptureSettings settings, CaptureStats stats})>
+  captureSettings() async =>
+      (settings: const CaptureSettings(), stats: const CaptureStats());
+  Future<({CaptureSettings settings, CaptureStats stats})> saveCaptureSettings(
+    CaptureSettings settings,
+  ) async => throw AppFailure(tr('当前环境不支持抓包'));
+  Future<
+    ({
+      CaptureSettings settings,
+      CaptureStats stats,
+      List<CaptureRecord> records,
+    })
+  >
+  captureList({String query = ''}) async => (
+    settings: const CaptureSettings(),
+    stats: const CaptureStats(),
+    records: const <CaptureRecord>[],
+  );
+  Future<CaptureRecord> captureRecord(String id) async =>
+      throw AppFailure(tr('当前环境不支持抓包'));
+  Future<void> captureClear() async => throw AppFailure(tr('当前环境不支持抓包'));
+
   Future<ResourceSettings> resourceSettings() async => const ResourceSettings();
   Future<ResourceSettings> saveResourceSettings(
     ResourceSettings settings,
@@ -349,8 +373,13 @@ abstract class AppRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
-    String? traceId,
-  }) => resolve(drama, episode, quality: quality, traceId: traceId);
+    String? captureSessionId,
+  }) => resolve(
+    drama,
+    episode,
+    quality: quality,
+    captureSessionId: captureSessionId,
+  );
   Future<AppUpdate?> checkUpdate(String version) async => null;
   Future<String> resolveUpdateDownload(String url) async => url;
   Future<void> reportUsage(String version) async {}
@@ -384,16 +413,18 @@ abstract class AppRepository {
   String? knownCover(Drama drama) => null;
   CoverAsset? cachedCover(Drama drama) => null;
   void forgetCover(Drama drama) {}
-  // 播放链追踪：详情页生成的 traceId，只在详情 → 播放这条链上透传给核心，
-  // 核心拿它给模块取页打标记；列表不传。
-  Future<DramaDetail> detail(Drama drama, {String? traceId});
+  // 抓包会话 id：详情页生成，详情 → 播放同组；其余动作核心自己生成。
+  Future<DramaDetail> detail(Drama drama, {String? captureSessionId});
   Future<PlaybackPlan> resolve(
     Drama drama,
     Episode episode, {
     int quality = 0,
-    String? traceId,
+    String? captureSessionId,
   });
-  Future<PlaybackPlan> fallback(PlaybackPlan current, {String? traceId});
+  Future<PlaybackPlan> fallback(
+    PlaybackPlan current, {
+    String? captureSessionId,
+  });
   Future<void> cancelPlayback();
   Future<void> release(String session);
 }
@@ -417,6 +448,70 @@ class NativeRepository extends AppRepository {
     if (access != null && (access!.locked || !access!.profile.admin)) {
       throw AppFailure(tr('仅管理员可修改本机资源设置'));
     }
+  }
+
+  ({CaptureSettings settings, CaptureStats stats}) _captureState(
+    Map<String, dynamic> result,
+  ) => (
+    settings: CaptureSettings.fromJson(
+      Map<String, dynamic>.from(result['settings'] as Map? ?? const {}),
+    ),
+    stats: CaptureStats.fromJson(
+      result['stats'] == null
+          ? null
+          : Map<String, dynamic>.from(result['stats'] as Map),
+    ),
+  );
+
+  @override
+  Future<({CaptureSettings settings, CaptureStats stats})>
+  captureSettings() async =>
+      _captureState(await _call({'action': 'captureSettings'}));
+
+  @override
+  Future<({CaptureSettings settings, CaptureStats stats})> saveCaptureSettings(
+    CaptureSettings settings,
+  ) async {
+    _adminPermission();
+    return _captureState(
+      await _call({
+        'action': 'saveCaptureSettings',
+        'capture': settings.toJson(),
+      }),
+    );
+  }
+
+  @override
+  Future<
+    ({
+      CaptureSettings settings,
+      CaptureStats stats,
+      List<CaptureRecord> records,
+    })
+  >
+  captureList({String query = ''}) async {
+    final result = await _call({'action': 'captureList', 'query': query});
+    final state = _captureState(result);
+    return (
+      settings: state.settings,
+      stats: state.stats,
+      records: [
+        for (final row in result['records'] as List? ?? const [])
+          CaptureRecord.fromJson(Map<String, dynamic>.from(row as Map)),
+      ],
+    );
+  }
+
+  @override
+  Future<CaptureRecord> captureRecord(String id) async =>
+      CaptureRecord.fromJson(
+        await _call({'action': 'captureRecord', 'captureId': id}),
+      );
+
+  @override
+  Future<void> captureClear() async {
+    _adminPermission();
+    await _call({'action': 'captureClear'});
   }
 
   @override
@@ -1511,12 +1606,12 @@ class NativeRepository extends AppRepository {
   }
 
   @override
-  Future<DramaDetail> detail(Drama drama, {String? traceId}) async =>
+  Future<DramaDetail> detail(Drama drama, {String? captureSessionId}) async =>
       DramaDetail.fromJson(
         await _call({
           'action': 'detail',
           'drama': drama.toJson(),
-          'traceId': ?traceId,
+          'captureSessionId': ?captureSessionId,
         }),
       );
 
@@ -1534,7 +1629,7 @@ class NativeRepository extends AppRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
-    String? traceId,
+    String? captureSessionId,
   }) async => PlaybackPlan.fromJson(
     await _call({
       'action': 'resolve',
@@ -1543,19 +1638,19 @@ class NativeRepository extends AppRepository {
       'index': episode.number,
       'quality': quality,
       'sequence': ++_playbackSequence,
-      'traceId': ?traceId,
+      'captureSessionId': ?captureSessionId,
     }),
   );
   @override
   Future<PlaybackPlan> fallback(
     PlaybackPlan current, {
-    String? traceId,
+    String? captureSessionId,
   }) async => PlaybackPlan.fromJson(
     await _call({
       'action': 'fallback',
       'session': current.session,
       'sequence': ++_playbackSequence,
-      'traceId': ?traceId,
+      'captureSessionId': ?captureSessionId,
     }),
   );
   @override
@@ -1762,7 +1857,7 @@ class NativeRepository extends AppRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
-    String? traceId,
+    String? captureSessionId,
   }) async => PlaybackPlan.fromJson(
     await _call({
       'action': 'resolve',
@@ -1772,7 +1867,7 @@ class NativeRepository extends AppRepository {
       'quality': quality,
       'force': true,
       'sequence': ++_playbackSequence,
-      'traceId': ?traceId,
+      'captureSessionId': ?captureSessionId,
     }),
   );
 

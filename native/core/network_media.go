@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 func mediaRequestHeaders(request *http.Request, referer string) {
@@ -70,7 +71,26 @@ func (d *Downloader) doMediaRequestWithClient(request *http.Request, client *htt
 	return nil, errors.New("播放凭证刷新失败")
 }
 
-func (d *Downloader) fetchMediaPlaylist(ctx context.Context, address, referer string) (string, string, error) {
+func (d *Downloader) fetchMediaPlaylist(ctx context.Context, address, referer string) (playlist, finalURL string, err error) {
+	// 抓包：fetchPlaylist 全量（清单全文）。finishProviderMedia 拉清单也走这里，
+	// 同会话内一并留档。
+	started := time.Now()
+	record := captureRecord{Kind: "fetchPlaylist", Method: http.MethodGet, URL: address}
+	defer func() {
+		record.FinalURL = finalURL
+		if record.ResponseBody == "" {
+			record.ResponseBody = playlist
+		}
+		record.DurationMS = time.Since(started).Milliseconds()
+		if err != nil {
+			record.Error = err.Error()
+			var playlistErr *PlaylistError
+			if errors.As(err, &playlistErr) {
+				record.ResponseBody = string(playlistErr.Body)
+			}
+		}
+		d.captureFromContext(ctx, record)
+	}()
 	if !IsProviderHTTPMediaURL(address) {
 		return "", "", errors.New("播放列表地址无效")
 	}
@@ -80,22 +100,28 @@ func (d *Downloader) fetchMediaPlaylist(ctx context.Context, address, referer st
 	}
 	request.Header.Set("Referer", referer)
 	response, err := d.doMediaRequest(request)
+	record.RequestHeaders = captureHeaders(request.Header)
 	if err != nil {
 		return "", "", err
 	}
 	defer response.Body.Close()
+	record.Status = response.StatusCode
+	record.ResponseHeaders = captureHeaders(response.Header)
+	record.ContentType = response.Header.Get("Content-Type")
 	body, err := io.ReadAll(io.LimitReader(response.Body, (4<<20)+1))
 	if err != nil || len(body) > 4<<20 {
+		record.ResponseBody = string(body)
 		return "", "", errors.New("播放列表过大或读取失败")
 	}
 	if response.StatusCode != http.StatusOK || catalogResponseBlockReason(response, body) != "" {
+		record.ResponseBody = string(body)
 		return "", "", d.catalogResponseError(request, response, body)
 	}
 	text := strings.TrimSpace(strings.TrimPrefix(string(body), "\ufeff"))
 	if !strings.HasPrefix(text, "#EXTM3U") {
 		return "", "", &PlaylistError{Body: body}
 	}
-	finalURL := address
+	finalURL = address
 	if response.Request != nil && response.Request.URL != nil {
 		finalURL = response.Request.URL.String()
 	}

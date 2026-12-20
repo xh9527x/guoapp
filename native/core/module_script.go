@@ -277,6 +277,13 @@ func (p *jsProvider) ResolveMedia(ctx context.Context, task Task) (ProviderMedia
 }
 
 func (p *jsProvider) call(ctx context.Context, function string, result any, arguments ...any) error {
+	// 抓包会话：全部动作都带（categories/catalog/search/detail/resolve…），
+	// 会话 id 沿用桥调用带来的（详情→播放同组），没有就新生成。
+	session, _ := captureSessionFrom(ctx)
+	ctx = withCaptureSession(ctx, captureSession{
+		ID: session.ID, Source: p.module.manifest.ID,
+		Action: captureActionName(function), Module: true,
+	})
 	ctx, cancel := context.WithTimeout(withProxySource(ctx, p.module.manifest.ID), moduleCallTimeout)
 	defer cancel()
 	encoded, err := json.Marshal(arguments)
@@ -384,38 +391,6 @@ func (p *jsProvider) newInstance() (*jsInstance, error) {
 	return instance, nil
 }
 
-// 播放链追踪：模块取页只在调用带了 traceId 时才记（详情页进 → 点播放），列表不记。
-// 地址进 recordDiagnostic 时由 redactErrorString 去掉 query，只留 host + 路径。
-func (p *jsProvider) recordModuleFetch(ctx context.Context, method, rawURL string, status int, started time.Time, err error) {
-	traceID := traceIDFrom(ctx)
-	if traceID == "" {
-		return
-	}
-	downloader, ok := p.host.(*Downloader)
-	if !ok {
-		return
-	}
-	host := ""
-	if u, parseErr := url.Parse(rawURL); parseErr == nil {
-		host = u.Host
-	}
-	message := method + " " + rawURL
-	level := "info"
-	if err != nil {
-		level = "error"
-		message += " 失败：" + err.Error()
-	} else if status > 0 {
-		message += fmt.Sprintf(" HTTP %d", status)
-	} else {
-		message += " ok"
-	}
-	message += fmt.Sprintf(" %dms", time.Since(started).Milliseconds())
-	downloader.recordDiagnostic(diagnosticEvent{
-		Time: time.Now(), Level: level, Event: "module.fetch",
-		Source: p.module.manifest.ID, TraceID: traceID, Host: host, Message: message,
-	})
-}
-
 func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 	id := p.module.manifest.ID
 	host := instance.vm.NewObject()
@@ -428,9 +403,7 @@ func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 			if request.Body != nil && !goja.IsUndefined(request.Body) && !goja.IsNull(request.Body) {
 				body = instance.bytesOf(request.Body)
 			}
-			started := time.Now()
 			response, err := p.fetch(instance.ctx, request, body)
-			p.recordModuleFetch(instance.ctx, "fetch", request.URL, response.Status, started, err)
 			result := jsFetchResponse{Status: response.Status, URL: response.URL, Blocked: response.Blocked, Oversized: response.Oversized}
 			if !request.Binary || err != nil {
 				result.Body = string(response.Body)
@@ -445,9 +418,7 @@ func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 			return result
 		},
 		"fetchText": func(request jsTextRequest) jsTextResponse {
-			started := time.Now()
 			response, err := p.fetchText(instance.ctx, request)
-			p.recordModuleFetch(instance.ctx, "fetchText", request.URL, 0, started, err)
 			if err != nil {
 				instance.fail(err, false)
 			}
@@ -505,10 +476,7 @@ func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 			return instance.vm.ToValue(resolved)
 		},
 		"fetchPlaylist": func(request jsPlaylistRequest) (jsPlaylist, error) {
-			started := time.Now()
-			result, err := p.fetchPlaylist(instance.ctx, request)
-			p.recordModuleFetch(instance.ctx, "fetchPlaylist", request.URL, 0, started, err)
-			return result, err
+			return p.fetchPlaylist(instance.ctx, request)
 		},
 		"exclusive": func(call goja.FunctionCall) goja.Value {
 			critical, ok := goja.AssertFunction(call.Argument(0))
@@ -547,7 +515,7 @@ func (p *jsProvider) hostObject(instance *jsInstance) *goja.Object {
 		},
 		"log": func(message string) {
 			if downloader, ok := p.host.(*Downloader); ok {
-				downloader.recordDiagnostic(diagnosticEvent{Time: time.Now(), Level: "info", Event: "module", Source: id, TraceID: traceIDFrom(instance.ctx), Message: message})
+				downloader.recordDiagnostic(diagnosticEvent{Time: time.Now(), Level: "info", Event: "module", Source: id, SessionID: captureSessionIDOf(instance.ctx), Message: message})
 			}
 		},
 	}

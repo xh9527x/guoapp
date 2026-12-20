@@ -9,25 +9,31 @@ import (
 	"testing"
 )
 
-func TestTraceIDRoundTrip(t *testing.T) {
+func TestCaptureSessionRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	if got := traceIDFrom(ctx); got != "" {
-		t.Fatalf("empty context should have no trace id, got %q", got)
+	if _, ok := captureSessionFrom(ctx); ok {
+		t.Fatal("empty context should have no capture session")
 	}
-	ctx = withTraceID(ctx, "tr-abc123")
-	if got := traceIDFrom(ctx); got != "tr-abc123" {
-		t.Fatalf("trace id round trip failed, got %q", got)
+	ctx = withCaptureSession(ctx, captureSession{ID: "cap-abc123", Source: "sextb", Action: "detail", Module: true})
+	session, ok := captureSessionFrom(ctx)
+	if !ok || session.ID != "cap-abc123" || session.Action != "detail" || !session.Module {
+		t.Fatalf("capture session round trip failed, got %+v ok=%v", session, ok)
 	}
-	if got := traceIDFrom(withTraceID(ctx, "")); got != "tr-abc123" {
-		t.Fatalf("empty trace id must not overwrite, got %q", got)
+	// 空 id 自动生成，动作切换时沿用同一会话 id 串联。
+	ctx = withCaptureSession(ctx, captureSession{ID: session.ID, Source: "sextb", Action: "resolve", Module: true})
+	if got := captureSessionIDOf(ctx); got != "cap-abc123" {
+		t.Fatalf("session id must survive action switch, got %q", got)
+	}
+	if got := captureSessionIDOf(withCaptureSession(context.Background(), captureSession{})); got == "" {
+		t.Fatal("empty session id must be generated")
 	}
 }
 
-func TestDiagnosticEventTraceID(t *testing.T) {
+func TestDiagnosticEventSessionID(t *testing.T) {
 	directory := t.TempDir()
 	log := newDiagnosticLog(directory)
 	event := diagnosticEvent{
-		Event: "module.fetch", Level: "info", Source: "sextb", TraceID: "tr-abc123",
+		Event: "module.fetch", Level: "info", Source: "sextb", SessionID: "cap-abc123",
 		Host: "sextb.net", Message: "fetchText https://sextb.net/ajax/player?token=secret ok 123ms",
 	}
 	if err := log.write(event); err != nil {
@@ -37,11 +43,9 @@ func TestDiagnosticEventTraceID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// traceId 必须落盘；query 里的 token 必须被脱敏（recordDiagnostic 不脱敏，
-	// 脱敏发生在 recordDiagnostic 调用处——这里直接验 write 不脱敏不保证，
-	// 所以只验 traceId；脱敏由 TestRecordDiagnosticRedactsQuery 覆盖）。
-	if !strings.Contains(string(raw), `"traceId":"tr-abc123"`) {
-		t.Fatalf("traceId missing in log line: %s", raw)
+	// sessionId 必须落盘；query 脱敏由 TestRecordDiagnosticRedactsQuery 覆盖。
+	if !strings.Contains(string(raw), `"sessionId":"cap-abc123"`) {
+		t.Fatalf("sessionId missing in log line: %s", raw)
 	}
 }
 
@@ -49,7 +53,7 @@ func TestRecordDiagnosticRedactsQuery(t *testing.T) {
 	directory := t.TempDir()
 	downloader := &Downloader{diagnostics: newDiagnosticLog(directory)}
 	downloader.recordDiagnostic(diagnosticEvent{
-		Event: "module.fetch", Level: "info", Source: "sextb", TraceID: "tr-abc123",
+		Event: "module.fetch", Level: "info", Source: "sextb", SessionID: "cap-abc123",
 		Message: "fetch https://sextb.net/ajax/player?episode=1&pt=secret-token ok 123ms",
 	})
 	raw, err := os.ReadFile(filepath.Join(directory, "logs", "app.log"))

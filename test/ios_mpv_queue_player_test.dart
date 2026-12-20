@@ -19,7 +19,7 @@ class _QueueRepository extends FakeRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
-    String? traceId,
+    String? captureSessionId,
   }) async => first;
 
   @override

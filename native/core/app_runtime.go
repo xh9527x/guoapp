@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -41,6 +40,7 @@ type Downloader struct {
 	directMu           sync.Mutex
 	direct             *http.Client
 	diagnostics        *diagnosticLog
+	capture            *captureRecorder
 	disableHLSAdFilter atomic.Bool
 	incognito          atomic.Value
 }
@@ -72,43 +72,45 @@ type LibraryDrama struct {
 }
 
 type nativeInput struct {
-	Message         string                  `json:"message"`
-	SystemProxy     nativeSystemProxy       `json:"systemProxy"`
-	Settings        nativeResourceSettings  `json:"settings"`
-	JobIDs          []string                `json:"jobIds"`
-	PlaybackSession string                  `json:"playbackSession"`
-	StartMS         int64                   `json:"startMs"`
-	DurationMS      int64                   `json:"durationMs"`
-	Board           string                  `json:"board"`
-	Entries         []nativeDownloadEpisode `json:"entries"`
-	JobID           string                  `json:"jobId"`
-	Command         string                  `json:"command"`
-	Action          string                  `json:"action"`
-	Directory       string                  `json:"directory"`
-	Cache           string                  `json:"cache"`
-	Downloads       string                  `json:"downloads"`
-	Source          string                  `json:"source"`
-	Page            int                     `json:"page"`
-	Query           string                  `json:"query"`
-	Category        string                  `json:"category"`
-	Drama           LibraryDrama            `json:"drama"`
-	Chapter         Chapter                 `json:"chapter"`
-	Index           int                     `json:"index"`
-	Quality         int                     `json:"quality"`
-	Session         string                  `json:"session"`
-	TraceID         string                  `json:"traceId,omitempty"`
-	Sequence        int64                   `json:"sequence"`
-	Force           bool                    `json:"force"`
-	Bundled         bool                    `json:"bundled"`
-	Version         string                  `json:"version"`
-	Since           string                  `json:"since"`
-	Account         json.RawMessage         `json:"account"`
-	Device          string                  `json:"device"`
-	File            string                  `json:"file"`
-	URL             string                  `json:"url"`
-	Token           string                  `json:"token"`
-	Incognito       string                  `json:"incognito"`
-	Clear           bool                    `json:"clear"`
+	Message          string                  `json:"message"`
+	SystemProxy      nativeSystemProxy       `json:"systemProxy"`
+	Settings         nativeResourceSettings  `json:"settings"`
+	JobIDs           []string                `json:"jobIds"`
+	PlaybackSession  string                  `json:"playbackSession"`
+	StartMS          int64                   `json:"startMs"`
+	DurationMS       int64                   `json:"durationMs"`
+	Board            string                  `json:"board"`
+	Entries          []nativeDownloadEpisode `json:"entries"`
+	JobID            string                  `json:"jobId"`
+	Command          string                  `json:"command"`
+	Action           string                  `json:"action"`
+	Directory        string                  `json:"directory"`
+	Cache            string                  `json:"cache"`
+	Downloads        string                  `json:"downloads"`
+	Source           string                  `json:"source"`
+	Page             int                     `json:"page"`
+	Query            string                  `json:"query"`
+	Category         string                  `json:"category"`
+	Drama            LibraryDrama            `json:"drama"`
+	Chapter          Chapter                 `json:"chapter"`
+	Index            int                     `json:"index"`
+	Quality          int                     `json:"quality"`
+	Session          string                  `json:"session"`
+	CaptureSessionID string                  `json:"captureSessionId,omitempty"`
+	Capture          *captureSettings        `json:"capture,omitempty"`
+	CaptureID        string                  `json:"captureId,omitempty"`
+	Sequence         int64                   `json:"sequence"`
+	Force            bool                    `json:"force"`
+	Bundled          bool                    `json:"bundled"`
+	Version          string                  `json:"version"`
+	Since            string                  `json:"since"`
+	Account          json.RawMessage         `json:"account"`
+	Device           string                  `json:"device"`
+	File             string                  `json:"file"`
+	URL              string                  `json:"url"`
+	Token            string                  `json:"token"`
+	Incognito        string                  `json:"incognito"`
+	Clear            bool                    `json:"clear"`
 }
 
 type nativeCatalogResult struct {
@@ -295,7 +297,7 @@ func newNativeEngine(directory, cache, downloads string) (*nativeEngine, error) 
 	cfg.cacheDir = cache
 	router := &proxyRouter{}
 	d := &Downloader{cfg: cfg, providerHosts: map[string]string{}, proxyRouter: router,
-		limiter: newRequestLimiter(3, 0), diagnostics: newDiagnosticLog(directory)}
+		limiter: newRequestLimiter(3, 0), diagnostics: newDiagnosticLog(directory), capture: newCaptureRecorder(directory)}
 	router.record = d.recordDiagnostic
 	transport := newCoreTransport(router.proxy, cfg.InsecureTLS)
 	cdn := newCDNTransport(transport, newDNSResolver(transport))
@@ -426,7 +428,18 @@ func nativeDispatch(input nativeInput) (any, error) {
 		defer finish()
 		ctx = work
 	}
+	ctx = engine.captureContext(ctx, input)
 	switch input.Action {
+	case "captureSettings":
+		return engine.captureSettings(), nil
+	case "saveCaptureSettings":
+		return engine.saveCaptureSettings(input.Capture)
+	case "captureList":
+		return engine.captureList(input.Query)
+	case "captureRecord":
+		return engine.captureRecordByID(input.CaptureID)
+	case "captureClear":
+		return true, engine.captureClear()
 	case "recordVideoDiagnostic":
 		if engine.downloader == nil || engine.downloader.diagnostics == nil ||
 			engine.downloader.incognitoMode() == "all" ||
@@ -548,10 +561,7 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "prepareCover":
 		return engine.prepareCover(ctx, input.Drama)
 	case "detail":
-		ctx = withTraceID(ctx, input.TraceID)
-		result, err := engine.nativeDetail(ctx, input.Drama)
-		engine.recordTrace("trace.detail", input, result, err)
-		return result, err
+		return engine.nativeDetail(ctx, input.Drama)
 	case "seasons":
 		return engine.nativeSeasons(ctx, input.Drama)
 	case "metadata":
@@ -561,21 +571,15 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "followSeasons":
 		return engine.nativeFollowSeasons(ctx, input.Drama, input.Force)
 	case "resolve", "fallback":
-		ctx = withTraceID(ctx, input.TraceID)
 		playback, finish, err := engine.nativeBeginPlayback(ctx, input.Sequence)
 		if err != nil {
-			engine.recordTrace("trace.resolve", input, nil, err)
 			return nil, err
 		}
 		defer finish()
 		if input.Action == "fallback" {
-			result, err := engine.nativeNextPlayback(playback, input.Session)
-			engine.recordTrace("trace.resolve", input, result, err)
-			return result, err
+			return engine.nativeNextPlayback(playback, input.Session)
 		}
-		result, err := engine.nativeResolve(playback, input)
-		engine.recordTrace("trace.resolve", input, result, err)
-		return result, err
+		return engine.nativeResolve(playback, input)
 	case "cancelPlayback":
 		engine.nativeCancelPlayback(input.Sequence)
 		return true, nil
@@ -744,32 +748,6 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInput
 	engine.saveCatalogCache(cacheKey, &result)
 	result.CoverPaths = engine.covers.cachedPaths(result.Items)
 	return result, nil
-}
-
-// 播放链追踪的起止事件：只在 Dart 侧跟了 traceId 时才记（详情页进 → 点播放），列表不记。
-// 详情成功时带章节数（0 章节走 nativeDetail 的报错分支）；播放成功只记 ok——
-// 地址有没有拿到、哪一步失败，看同一 traceId 下的 module.fetch。
-func (engine *nativeEngine) recordTrace(event string, input nativeInput, result any, err error) {
-	if input.TraceID == "" || engine.downloader == nil {
-		return
-	}
-	level := "info"
-	message := "ok"
-	if err != nil {
-		level = "error"
-		message = err.Error()
-	} else if event == "trace.detail" {
-		if m, ok := result.(map[string]any); ok {
-			if chapters, ok := m["chapters"].([]Chapter); ok {
-				message = fmt.Sprintf("ok chapters=%d", len(chapters))
-			}
-		}
-	}
-	engine.downloader.recordDiagnostic(diagnosticEvent{
-		Time: time.Now(), Level: level, Event: event,
-		Source: SourceFromDramaID(input.Drama.ID), DramaID: input.Drama.ID,
-		TraceID: input.TraceID, Message: message,
-	})
 }
 
 func (engine *nativeEngine) nativeDetail(ctx context.Context, drama LibraryDrama) (any, error) {

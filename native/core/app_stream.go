@@ -65,6 +65,7 @@ type nativeStreamSession struct {
 	cancel          context.CancelFunc
 	lastUsed        time.Time
 	diagnosticID    string
+	capture         captureSession
 	cencKey         []byte
 	cencAuto        bool
 	cencMu          sync.Mutex
@@ -129,7 +130,30 @@ func (stream *nativeStreamServer) nativeRequest(request *http.Request) (*http.Re
 	client := *stream.downloader.client
 	client.Timeout = 0
 	info, _ := request.Context().Value(nativeStreamDiagnosticKey{}).(nativeStreamDiagnostic)
+	started := time.Now()
 	response, err := stream.downloader.doMediaRequestWithClient(request, &client)
+	// 抓包：stream upstream 元数据（完整 URL/实际请求头/状态/响应头）。
+	// 清单全文与重写对照在 nativeServe 的清单分支另记一条；分片只记元数据。
+	if session, ok := captureSessionFrom(request.Context()); ok {
+		record := captureRecord{
+			Kind: "stream", Method: request.Method, URL: request.URL.String(),
+			RequestHeaders: captureHeaders(request.Header), Note: info.asset,
+			DurationMS: time.Since(started).Milliseconds(),
+		}
+		if response != nil {
+			record.Status = response.StatusCode
+			record.ResponseHeaders = captureHeaders(response.Header)
+			record.ContentType = response.Header.Get("Content-Type")
+			record.ResponseSize = response.ContentLength
+			if response.Request != nil && response.Request.URL != nil {
+				record.FinalURL = response.Request.URL.String()
+			}
+		}
+		if err != nil {
+			record.Error = err.Error()
+		}
+		stream.downloader.captureRecord(session, record)
+	}
 	if err != nil {
 		stream.nativeLogError(info, "upstream_error", request.URL.String(), err, "")
 		return response, err
@@ -217,7 +241,8 @@ func recordStreamListener(d *Downloader, event string, port int, err error) {
 	})
 }
 
-func (stream *nativeStreamServer) nativeOpen(source string, media ProviderMedia) (string, string) {
+// captureID 是 resolve 会话 id，stream 记录与 resolve 同组；为空时新生成。
+func (stream *nativeStreamServer) nativeOpen(source string, media ProviderMedia, captureID string) (string, string) {
 	tokenBytes := make([]byte, 24)
 	if _, err := rand.Read(tokenBytes); err != nil {
 		panic(err)
@@ -227,7 +252,11 @@ func (stream *nativeStreamServer) nativeOpen(source string, media ProviderMedia)
 	stream.listenerMu.Lock()
 	origin := stream.address
 	stream.listenerMu.Unlock()
-	session := &nativeStreamSession{origin: origin, assets: map[string]nativeStreamAsset{}, referer: media.Referer, key: media.HLSKey, cencKey: append([]byte(nil), media.CENCKey...), ctx: ctx, cancel: cancel, lastUsed: time.Now(), credentials: media.Credentials, source: source, diagnosticID: nativeStreamID(token)}
+	if captureID == "" {
+		captureID = newCaptureSessionID()
+	}
+	session := &nativeStreamSession{origin: origin, assets: map[string]nativeStreamAsset{}, referer: media.Referer, key: media.HLSKey, cencKey: append([]byte(nil), media.CENCKey...), ctx: ctx, cancel: cancel, lastUsed: time.Now(), credentials: media.Credentials, source: source, diagnosticID: nativeStreamID(token),
+		capture: captureSession{ID: captureID, Source: source, Action: "stream", Module: stream.downloader.isModuleSource(source)}}
 	stream.mu.Lock()
 	for id, old := range stream.sessions {
 		if time.Since(old.lastUsed) > 10*time.Minute {
@@ -413,6 +442,35 @@ func (stream *nativeStreamServer) nativeRewrite(token string, session *nativeStr
 	return strings.Join(output, "\n"), nil
 }
 
+// captureResponseWriter 记播放器拉代理的状态码与字节数。
+type captureResponseWriter struct {
+	http.ResponseWriter
+	status int
+	bytes  int64
+}
+
+func (writer *captureResponseWriter) WriteHeader(status int) {
+	if writer.status == 0 {
+		writer.status = status
+	}
+	writer.ResponseWriter.WriteHeader(status)
+}
+
+func (writer *captureResponseWriter) Write(data []byte) (int, error) {
+	if writer.status == 0 {
+		writer.status = http.StatusOK
+	}
+	written, err := writer.ResponseWriter.Write(data)
+	writer.bytes += int64(written)
+	return written, err
+}
+
+func (writer *captureResponseWriter) Flush() {
+	if flusher, ok := writer.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
 func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, request *http.Request) {
 	if request.Method != http.MethodGet && request.Method != http.MethodHead {
 		writer.WriteHeader(http.StatusMethodNotAllowed)
@@ -436,6 +494,23 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 	session.mu.Lock()
 	asset, found := session.assets[parts[1]]
 	session.mu.Unlock()
+	// 抓包：播放器拉本地代理的请求行，与 upstream 配对——
+	// 看得出是播放器没来拉、代理没拿到、还是拿到播不了。
+	captureWriter := &captureResponseWriter{ResponseWriter: writer}
+	writer = captureWriter
+	captureStarted := time.Now()
+	defer func() {
+		status := captureWriter.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		stream.downloader.captureRecord(session.capture, captureRecord{
+			Kind: "player", Method: request.Method, URL: request.URL.Path,
+			RequestHeaders: captureHeaders(request.Header), Note: asset.kind,
+			Status: status, ResponseSize: captureWriter.bytes,
+			DurationMS: time.Since(captureStarted).Milliseconds(),
+		})
+	}()
 	info := nativeStreamDiagnostic{session: session.diagnosticID, asset: asset.kind, source: session.source}
 	if !found {
 		stream.nativeLog(info, "asset_missing", "", "", 0, "")
@@ -445,6 +520,7 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 	ctx, cancel := context.WithCancel(providerMediaContext(withProxySource(request.Context(), session.source), session.credentials))
 	defer cancel()
 	ctx = context.WithValue(ctx, nativeStreamDiagnosticKey{}, info)
+	ctx = withCaptureSession(ctx, session.capture)
 	stop := context.AfterFunc(session.ctx, cancel)
 	defer stop()
 	writer.Header().Set("Cache-Control", "no-store")
@@ -481,6 +557,11 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 				}
 				session.mu.Unlock()
 			}
+			stream.downloader.captureRecord(session.capture, captureRecord{
+				Kind: "playlist", Method: request.Method, URL: asset.address,
+				Status: http.StatusOK, ContentType: "application/vnd.apple.mpegurl",
+				ResponseBody: string(asset.data), RewrittenBody: body, Note: asset.kind,
+			})
 			writer.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 			if request.Method == http.MethodGet {
 				_, _ = io.WriteString(writer, session.lanPlaylist(request, body))
@@ -574,6 +655,11 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 			http.Error(writer, err.Error(), http.StatusBadGateway)
 			return
 		}
+		stream.downloader.captureRecord(session.capture, captureRecord{
+			Kind: "playlist", Method: request.Method, URL: asset.address, FinalURL: finalURL.String(),
+			Status: response.StatusCode, ContentType: contentType,
+			ResponseBody: text, RewrittenBody: rewritten, Note: asset.kind,
+		})
 		writer.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		_, _ = io.WriteString(writer, session.lanPlaylist(request, rewritten))
 		return

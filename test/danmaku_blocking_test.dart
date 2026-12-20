@@ -21,7 +21,7 @@ class _Repository extends FakeRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
-    String? traceId,
+    String? captureSessionId,
   }) async => _plan;
 
   @override

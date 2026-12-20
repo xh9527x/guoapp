@@ -219,10 +219,10 @@ class _DetailPageState extends State<DetailPage> {
   Object? _exceedsKey;
   bool _exceedsCached = false;
   PlaybackHandle? _watched;
-  // 播放链追踪：本页详情 → 播放整条链的编号，随 detail/resolve 透传给核心；
-  // 核心只在跟了这个编号的调用里记模块取页，列表不记。
-  late final String _traceId =
-      'tr-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
+  // 抓包会话：本页详情 → 播放整条链共用一个会话 id，随 detail/resolve 透传给核心，
+  // 抓包里同一组可整组查看/导出。
+  late final String _captureSessionId =
+      'cap-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
       '${math.Random().nextInt(1 << 32).toRadixString(36)}';
   late final bool _direct =
       !AppScope.of(context).television &&
@@ -237,7 +237,7 @@ class _DetailPageState extends State<DetailPage> {
       AppScope.of(context).repository,
       widget.store,
       widget.drama,
-      traceId: _traceId,
+      captureSessionId: _captureSessionId,
     )..addListener(_detailsChanged);
   }
 
@@ -295,7 +295,7 @@ class _DetailPageState extends State<DetailPage> {
     index: index,
     position: position,
     autoplay: autoplay,
-    traceId: _traceId,
+    captureSessionId: _captureSessionId,
     preopen: widget.store.playbackPreferences.preopens(
       television: AppScope.of(context).television,
     ),

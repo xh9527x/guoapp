@@ -178,7 +178,32 @@ func (d *Downloader) FetchPlaylist(ctx context.Context, address, referer string,
 	return d.fetchMediaPlaylist(ctx, address, referer)
 }
 
+// Fetch 是 host.fetch 的落点，抓包在这里记全量：完整 URL/请求头/请求体/
+// 状态/响应头/响应体/耗时。内置站源走同一入口，范围开关决定记不记。
 func (d *Downloader) Fetch(ctx context.Context, input HTTPRequest) (HTTPResponse, error) {
+	started := time.Now()
+	response, err := d.fetchRaw(ctx, input)
+	method := input.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	record := captureRecord{
+		Kind: "fetch", Method: method, URL: input.URL, FinalURL: response.URL,
+		RequestHeaders: captureHeaderMap(input.Header), RequestBody: string(input.Body),
+		Status: response.Status, ResponseHeaders: captureHeaders(http.Header(response.Header)),
+		ResponseBody: string(response.Body), DurationMS: time.Since(started).Milliseconds(),
+	}
+	if values := record.ResponseHeaders["Content-Type"]; len(values) > 0 {
+		record.ContentType = values[0]
+	}
+	if err != nil {
+		record.Error = err.Error()
+	}
+	d.captureFromContext(ctx, record)
+	return response, err
+}
+
+func (d *Downloader) fetchRaw(ctx context.Context, input HTTPRequest) (HTTPResponse, error) {
 	if input.Ticket != 0 {
 		release, reserved := d.takeReservation(input.Ticket)
 		if !reserved {

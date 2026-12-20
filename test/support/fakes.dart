@@ -303,7 +303,7 @@ class FakeRepository extends AppRepository {
   int forcedSeasonRequests = 0;
 
   @override
-  Future<DramaDetail> detail(Drama drama, {String? traceId}) async {
+  Future<DramaDetail> detail(Drama drama, {String? captureSessionId}) async {
     detailRequests++;
     if (detailFailure.isNotEmpty) throw AppFailure(detailFailure);
     return details[drama.id] ?? DramaDetail(drama, const []);
@@ -336,13 +336,13 @@ class FakeRepository extends AppRepository {
     Drama drama,
     Episode episode, {
     int quality = 0,
-    String? traceId,
+    String? captureSessionId,
   }) async => throw UnimplementedError();
 
   @override
   Future<PlaybackPlan> fallback(
     PlaybackPlan current, {
-    String? traceId,
+    String? captureSessionId,
   }) async => throw UnimplementedError();
 
   @override

@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -96,7 +97,32 @@ func (d *Downloader) resolveProviderMedia(ctx context.Context, task Task) (Provi
 	if !ok {
 		return ProviderMedia{}, fmt.Errorf("unsupported provider source: %s", chapter.Source)
 	}
-	return p.ResolveMedia(ctx, task)
+	// 抓包：resolve 起止各一条。转圈卡住时只有 start 没有 end，一眼定位；
+	// end 带 media 全文（url/headers/credentials/variants）或抛错。
+	_, module := p.(*jsProvider)
+	session, hasSession := captureSessionFrom(ctx)
+	if !hasSession {
+		session = captureSession{ID: newCaptureSessionID(), Source: chapter.Source, Action: "resolve"}
+	}
+	session.Source, session.Action, session.Module = chapter.Source, "resolve", module
+	ctx = withCaptureSession(ctx, session)
+	d.captureRecord(session, captureRecord{
+		Kind: "resolve", Note: "start", URL: task.Chapter.ID,
+		Detail: fmt.Sprintf("dramaId=%s title=%s index=%d", task.DramaID, task.DramaTitle, task.Index),
+	})
+	started := time.Now()
+	media, err := p.ResolveMedia(ctx, task)
+	record := captureRecord{
+		Kind: "resolve", Note: "end", URL: media.URL,
+		DurationMS: time.Since(started).Milliseconds(),
+	}
+	if err != nil {
+		record.Error = err.Error()
+	} else if raw, marshalErr := json.Marshal(moduleMedia(media)); marshalErr == nil {
+		record.Detail = string(raw)
+	}
+	d.captureRecord(session, record)
+	return media, err
 }
 
 func (d *Downloader) finishProviderMedia(ctx context.Context, media ProviderMedia, source string) (ProviderMedia, error) {
@@ -130,6 +156,26 @@ func (d *Downloader) fetchProviderRequest(ctx context.Context, rawURL, referer s
 		referer = rawURL
 	}
 	candidates := d.providerURLCandidates(ctx, rawURL)
+	// 抓包：fetchText 的每次尝试（镜像/重试）都记，真实请求头/状态/响应体。
+	recordAttempt := func(req *http.Request, resp *http.Response, body []byte, started time.Time, err error) {
+		record := captureRecord{
+			Kind: "fetchText", Method: req.Method, URL: req.URL.String(),
+			RequestHeaders: captureHeaders(req.Header), RequestBody: string(payload),
+			ResponseBody: string(body), DurationMS: time.Since(started).Milliseconds(),
+		}
+		if resp != nil {
+			record.Status = resp.StatusCode
+			record.ResponseHeaders = captureHeaders(resp.Header)
+			record.ContentType = resp.Header.Get("Content-Type")
+			if resp.Request != nil && resp.Request.URL != nil {
+				record.FinalURL = resp.Request.URL.String()
+			}
+		}
+		if err != nil {
+			record.Error = err.Error()
+		}
+		d.captureFromContext(ctx, record)
+	}
 	var lastErr error
 	tried := 0
 	for _, candidate := range candidates {
@@ -181,8 +227,10 @@ func (d *Downloader) fetchProviderRequest(ctx context.Context, rawURL, referer s
 			if noCache, _ := ctx.Value(providerTextNoCacheKey{}).(bool); noCache {
 				req.Header.Set("Cache-Control", "no-cache")
 			}
+			started := time.Now()
 			resp, err := d.doCatalogRequestWithTimeout(req, timeout)
 			if err != nil {
+				recordAttempt(req, resp, nil, started, err)
 				lastErr = err
 				var backoff *RequestBackoff
 				if errors.As(err, &backoff) {
@@ -192,6 +240,18 @@ func (d *Downloader) fetchProviderRequest(ctx context.Context, rawURL, referer s
 			}
 			body, readErr := io.ReadAll(io.LimitReader(resp.Body, ProviderMaxBodyBytes+1))
 			closeErr := resp.Body.Close()
+			attemptErr := readErr
+			if attemptErr == nil {
+				attemptErr = closeErr
+			}
+			if attemptErr == nil && len(body) > ProviderMaxBodyBytes {
+				attemptErr = fmt.Errorf("response exceeds %d bytes", ProviderMaxBodyBytes)
+			}
+			if attemptErr == nil && (resp.StatusCode < 200 || resp.StatusCode >= 300 || catalogResponseBlockReason(resp, body) != "") {
+				// 不调 catalogResponseError（有 limiter 副作用），抓包只记状态与拦截原因。
+				attemptErr = fmt.Errorf("HTTP %d %s", resp.StatusCode, catalogResponseBlockReason(resp, body))
+			}
+			recordAttempt(req, resp, body, started, attemptErr)
 			if readErr != nil {
 				if shouldResetOnTransportError(ctx, readErr) {
 					d.resetClientConnections(d.client)

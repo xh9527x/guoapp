@@ -145,5 +145,8 @@ func (engine *nativeEngine) deleteAllData() ([]string, error) {
 	}
 	leftover = append(leftover, nativeClearDirectory(engine.cacheDirectory)...)
 	leftover = append(leftover, nativeClearDirectory(engine.directory)...)
+	if engine.downloader != nil {
+		engine.downloader.capture.reset()
+	}
 	return leftover, nil
 }
