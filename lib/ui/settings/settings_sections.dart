@@ -17,6 +17,7 @@ import '../../models.dart';
 import '../../playback_preferences.dart';
 import '../../resource_settings.dart';
 import '../../resource_settings_editor.dart';
+import '../../tray_icon.dart';
 import '../../window_on_top.dart';
 import '../app_scope.dart';
 import '../player/danmaku_settings.dart';
@@ -548,11 +549,33 @@ class SettingsSection extends StatelessWidget {
             ),
           ],
         ),
-      if (Platform.isWindows || Platform.isMacOS)
+      if (Platform.isWindows || Platform.isMacOS || Platform.isLinux)
         SettingsCard(
           children: [
-            const BossKeySwitchTile(),
-            const BossKeyTile(),
+            if (Platform.isWindows || Platform.isMacOS) ...[
+              const BossKeySwitchTile(),
+              const BossKeyTile(),
+            ],
+            SwitchTile(
+              title: tr('在通知区域显示图标'),
+              value: store.trayIcon,
+              onChanged: (value) => saveSetting(context, () async {
+                await store.setTrayIcon(value);
+                await syncTrayIcon(value, store.closeToTray);
+              }),
+            ),
+            ValueTile<bool>(
+              title: tr('点击关闭按钮'),
+              options: {
+                false: tr('退出'),
+                true: tr('最小化到托盘后台运行'),
+              },
+              value: store.closeToTray,
+              onChanged: (value) => saveSetting(context, () async {
+                await store.setCloseToTray(value);
+                await syncTrayIcon(store.trayIcon, value);
+              }),
+            ),
             if (Platform.isWindows)
               ValueListenableBuilder(
                 valueListenable: miniEdgeSnap,

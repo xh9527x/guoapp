@@ -19,6 +19,7 @@ import 'mini_edge_snap.dart';
 import 'picture_in_picture.dart';
 import 'playback_session.dart';
 import 'portable_data.dart';
+import 'tray_icon.dart';
 import 'ui/app.dart';
 import 'ui/player/playback_handle.dart';
 import 'ui/theme/app_theme.dart';
@@ -101,7 +102,7 @@ class _LinuxExitGuard with WindowListener {
 
   @override
   Future<void> onWindowClose() async {
-    if (_closing) return;
+    if (_closing || closeToTrayEnabled.value) return;
     _closing = true;
     try {
       await PlaybackSession.disposeForAppExit();
@@ -195,6 +196,12 @@ class _AppBootstrapState extends State<AppBootstrap>
         ),
       ).wait;
       local.sourcesChanged();
+      if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+        await syncTrayIcon(local.trayIcon, local.closeToTray);
+        local.addListener(
+          () => syncTrayIcon(local.trayIcon, local.closeToTray),
+        );
+      }
       if (!mounted) return;
       setState(() {
         store = local;
