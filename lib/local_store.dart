@@ -1966,7 +1966,19 @@ class LocalStore extends ChangeNotifier {
       'header': headerPreferences.toJson(),
       'forceLogin': forceLogin,
       'sourceSwitches': _map(_settings['sourceSwitches']),
-      'sourceOrder': sourceOrder,
+      // 补全为全部已安装模块的完整顺序：顺序表内按表序，表外按
+      // 已安装列表序追加，恢复后自定义顺序完全复原（上限 100 同校验）。
+      'sourceOrder': () {
+        final installed = modules.where(validSourceId).toSet();
+        return [
+          for (final id in sourceOrder)
+            if (installed.contains(id)) id,
+          for (final id in installed)
+            if (!sourceOrder.contains(id)) id,
+          for (final id in sourceOrder)
+            if (!installed.contains(id)) id,
+        ].take(100).toList();
+      }(),
       'sourcePickerSort': sourcePickerSort.name,
       'sourcePickerDescending': sourcePickerDescending,
       'moduleInstalledAt': _map(_settings['moduleInstalledAt']),

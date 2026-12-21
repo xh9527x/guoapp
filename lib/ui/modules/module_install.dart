@@ -18,10 +18,15 @@ Future<String?> applyModuleInstall(
   LocalStore store,
   SourceModule module, {
   bool enable = true,
+  bool preserveInstalledAt = false,
 }) async {
   final id = await repository.installModule(module.token);
   try {
-    await store.recordModuleInstalled(id);
+    // 恢复批量重装保留备份里的原始安装时间，不覆盖成恢复时刻；
+    // 无记录的老模块仍记当前时间。手动安装/升级照常刷新。
+    if (!preserveInstalledAt || store.moduleInstalledAt(id) == null) {
+      await store.recordModuleInstalled(id);
+    }
   } catch (_) {
     // 安装时间只是列表排序用，记不上不影响安装本身。
   }
@@ -61,6 +66,7 @@ Future<({int succeeded, int failed, String message})> installIndexedModules(
   bool enable = true,
   String? verb,
   bool Function()? canContinue,
+  bool preserveInstalledAt = false,
 }) async {
   final failures = <String>[];
   final notices = <String>[];
@@ -76,6 +82,7 @@ Future<({int succeeded, int failed, String message})> installIndexedModules(
           bundled: entry.bundled,
         ),
         enable: enable,
+        preserveInstalledAt: preserveInstalledAt,
       );
       succeeded++;
       if (warning != null) notices.add(warning);
@@ -101,6 +108,7 @@ Future<({int succeeded, int failed, String message})> installEmbeddedModules(
   bool enable = true,
   String? verb,
   bool Function()? canContinue,
+  bool preserveInstalledAt = false,
 }) async {
   final failures = <String>[];
   final notices = <String>[];
@@ -118,6 +126,7 @@ Future<({int succeeded, int failed, String message})> installEmbeddedModules(
         store,
         await repository.prepareModule(file: file.path),
         enable: enable,
+        preserveInstalledAt: preserveInstalledAt,
       );
       succeeded++;
       if (warning != null) notices.add(warning);
@@ -254,6 +263,7 @@ Future<void> offerRestoredModules(
       [for (final id in missing) ?embedded[id]],
       enable: false,
       canContinue: canContinue,
+      preserveInstalledAt: true,
     );
     results.add(embeddedResult.message);
   }
@@ -264,6 +274,7 @@ Future<void> offerRestoredModules(
       entries,
       enable: false,
       canContinue: canContinue,
+      preserveInstalledAt: true,
     );
     results.add(indexedResult.message);
   }

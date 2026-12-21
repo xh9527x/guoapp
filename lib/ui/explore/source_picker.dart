@@ -73,6 +73,14 @@ class _SourcePicker extends StatefulWidget {
 class _SourcePickerState extends State<_SourcePicker> {
   late var _sort = widget.store.sourcePickerSort;
   late var _descending = widget.store.sourcePickerDescending;
+  final _searchController = TextEditingController();
+  var _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   void _apply(SourceSort sort, bool descending) {
     setState(() {
@@ -161,12 +169,21 @@ class _SourcePickerState extends State<_SourcePicker> {
     final form = widget.form;
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
-    final sources = sortedSources(
+    final sorted = sortedSources(
       store.sources,
       sort: _sort,
       descending: _descending,
       installedAt: store.moduleInstalledAt,
     );
+    final query = _query.trim().toLowerCase();
+    final sources = query.isEmpty
+        ? sorted
+        : [
+            for (final source in sorted)
+              if (source.name.toLowerCase().contains(query) ||
+                  source.id.toLowerCase().contains(query))
+                source,
+          ];
     final header = Row(
       children: [
         Expanded(
@@ -181,7 +198,9 @@ class _SourcePickerState extends State<_SourcePicker> {
                 ),
               ),
               Text(
-                tr('{0} 个', [sources.length]),
+                query.isEmpty
+                    ? tr('{0} 个', [sources.length])
+                    : tr('显示 {0} / 共 {1} 个', [sources.length, sorted.length]),
                 style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
               ),
             ],
@@ -206,75 +225,121 @@ class _SourcePickerState extends State<_SourcePicker> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           header,
-          const SizedBox(height: 12),
-          Flexible(
-            child: Padding(
-              padding: EdgeInsets.only(
-                right: form == FormFactor.phone ? 12 : 0,
-              ),
-              child: GridView.builder(
-                shrinkWrap: true,
-                padding: const EdgeInsets.all(6),
-                itemCount: sources.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  mainAxisExtent: form == FormFactor.phone ? 44 : 36,
-                ),
-                itemBuilder: (context, index) {
-                  final source = sources[index];
-                  final selected = source.id == store.source;
-                  return FocusRing(
-                    radius: form == FormFactor.phone ? 12 : 10,
-                    child: Material(
-                      color: selected
-                          ? colors.secondaryContainer
-                          : Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          form == FormFactor.phone ? 12 : 10,
-                        ),
-                        side: selected
-                            ? BorderSide.none
-                            : BorderSide(color: colors.outlineVariant),
+          const SizedBox(height: 8),
+          Padding(
+            padding: EdgeInsets.only(right: form == FormFactor.phone ? 12 : 0),
+            child: TextField(
+              controller: _searchController,
+              autofocus: true,
+              onChanged: (value) => setState(() => _query = value),
+              decoration: InputDecoration(
+                hintText: tr('搜索站源名称 / 标识'),
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        tooltip: tr('清除'),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        autofocus: selected,
-                        focusColor: Colors.transparent,
-                        onTap: () => Navigator.pop(context, source.id),
-                        child: Semantics(
-                          selected: selected,
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                              ),
-                              child: Text(
-                                source.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: selected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: selected
-                                      ? colors.onSecondaryContainer
-                                      : colors.onSurface,
+                filled: true,
+                fillColor: colors.surfaceContainer,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (sources.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text(
+                  tr('没有匹配的站源'),
+                  style: text.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            )
+          else
+            Flexible(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  right: form == FormFactor.phone ? 12 : 0,
+                ),
+                child: GridView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.all(6),
+                  itemCount: sources.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    mainAxisExtent: form == FormFactor.phone ? 44 : 36,
+                  ),
+                  itemBuilder: (context, index) {
+                    final source = sources[index];
+                    final selected = source.id == store.source;
+                    return FocusRing(
+                      radius: form == FormFactor.phone ? 12 : 10,
+                      child: Material(
+                        color: selected
+                            ? colors.secondaryContainer
+                            : Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            form == FormFactor.phone ? 12 : 10,
+                          ),
+                          side: selected
+                              ? BorderSide.none
+                              : BorderSide(color: colors.outlineVariant),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          focusColor: Colors.transparent,
+                          onTap: () => Navigator.pop(context, source.id),
+                          child: Semantics(
+                            selected: selected,
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                child: Text(
+                                  source.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: selected
+                                        ? colors.onSecondaryContainer
+                                        : colors.onSurface,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
-          ),
           if (widget.action case final action?)
             Padding(
               padding: const EdgeInsets.only(top: 8),

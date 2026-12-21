@@ -513,6 +513,24 @@ void main() {
       },
     );
 
+    test(
+      'export completes the source order with all installed modules',
+      () async {
+        installSourceFixture();
+        final store = await _open();
+        await store.setSourceOrder(['guipian']);
+        final backup =
+            jsonDecode(
+                  await store.exportBackup(
+                    modules: const ['hongguo', 'guipian', 'extra1'],
+                  ),
+                )
+                as Map;
+        // 表内在前，表外按已安装列表序补全，恢复后顺序完全复原。
+        expect(backup['sourceOrder'], ['guipian', 'hongguo', 'extra1']);
+      },
+    );
+
     test('the backed up module list is offered once after a restore', () async {
       final store = await _open();
       final backup =
