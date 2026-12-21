@@ -434,6 +434,8 @@ void main() {
   group('backup', () {
     test('a round trip restores records and settings', () async {
       final store = await _open({'plugin_secret': 'stays-local'});
+      expect(store.checkUpdates, isFalse);
+      expect(store.shareUsage, isFalse);
       await store.toggleFavorite(first);
       await store.saveWatch(watching(first, episode: 2, position: 11));
       await store.setThemeMode('dark');

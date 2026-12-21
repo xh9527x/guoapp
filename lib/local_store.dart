@@ -59,11 +59,11 @@ const _backupFlagDefaults = {
   'translateContent': false,
   'blurCoversButton': true,
   'blurAllCovers': true,
-  'checkUpdates': true,
+  'checkUpdates': false,
   'exportAfterDownload': false,
   'deleteAfterAutoExport': false,
   'deleteAfterManualExport': false,
-  'shareUsage': true,
+  'shareUsage': false,
   'trayIcon': false,
   'closeToTray': false,
 };
