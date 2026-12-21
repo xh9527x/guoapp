@@ -33,9 +33,8 @@ class AppBuild:
         for name in ENVIRONMENT_DEFINES:
             value = os.environ.get(name, '').strip()
             if name == 'BUILD_DATETIME' and not value:
-                from datetime import datetime
-                from zoneinfo import ZoneInfo
-                value = datetime.now(ZoneInfo('Asia/Singapore')).strftime('%Y%m%d-%H%M')
+                from datetime import datetime, timedelta, timezone
+                value = datetime.now(timezone(timedelta(hours=8))).strftime('%Y%m%d-%H%M')
             if value:
                 arguments.append(f'--dart-define={name}={value}')
         return arguments
