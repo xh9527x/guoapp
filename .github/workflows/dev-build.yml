@@ -52,7 +52,9 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart analyze lib test
         continue-on-error: true
-      - run: flutter build apk --release --split-per-abi --target-platform android-arm64
+      - name: Build datetime (SGT)
+        run: echo "BUILD_DATETIME=$(TZ=Asia/Singapore date +%Y%m%d-%H%M)" >> "$GITHUB_ENV"
+      - run: flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=BUILD_DATETIME=$BUILD_DATETIME
       - uses: actions/upload-artifact@v4
         with:
           name: android-release
