@@ -1226,6 +1226,7 @@ const englishTexts = <String, String>{
   '检查更新失败，请稍后再试': 'Update check failed. Try again later',
   '已是最新版本': 'You\'re up to date',
   '发现新版本 {0}': 'New version {0} available',
+  '最新版本 {0}': 'Latest version {0}',
   '当前版本 {0}。': 'Current version {0}.',
   '当前版本 {0}。选「不再提醒」后可在设置 › 关于中重新打开检查更新。':
       'Current version {0}. After choosing "Don\'t remind", you can turn update checks back on in Settings › About.',

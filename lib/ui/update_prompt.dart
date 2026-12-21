@@ -124,7 +124,7 @@ Future<_UpdateChoice?> _askUpdate(
     builder: (dialogContext) => AlertDialog(
       title: Text(
         update.sameVersion
-            ? tr('当前版本 {0}', [update.version])
+            ? tr('最新版本 {0}', [update.version])
             : tr('发现新版本 {0}', [update.version]),
       ),
       content: Text(
