@@ -7,10 +7,14 @@ class AppUpdate {
     required this.version,
     required this.url,
     this.downloadUrl = '',
+    this.sameVersion = false,
+    this.size = 0,
   });
   final String version;
   final String url;
   final String downloadUrl;
+  final bool sameVersion;
+  final int size;
 }
 
 int baseBuildNumber(String buildNumber) =>

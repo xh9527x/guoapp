@@ -2,14 +2,14 @@ package core
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 func TestInstallIDConcurrentInitialization(t *testing.T) {
@@ -82,66 +82,52 @@ func TestNativeReleaseDownloadURL(t *testing.T) {
 	}
 }
 
-func TestResolveUpdateDownloadSelectsHealthyMirror(t *testing.T) {
-	originalProject := nativeProjectURL
-	originalMirrors := releaseMirrorPrefixes
-	t.Cleanup(func() {
-		nativeProjectURL = originalProject
-		releaseMirrorPrefixes = originalMirrors
-	})
-	nativeProjectURL = "https://github.com/Xanerix/guoapp"
-
-	htmlMirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("<html>blocked</html>"))
-	}))
-	defer htmlMirror.Close()
-
-	slowMirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-r.Context().Done():
-			return
-		case <-time.After(300 * time.Millisecond):
-		}
-		w.Header().Set("Content-Type", "application/octet-stream")
-		w.WriteHeader(http.StatusPartialContent)
-	}))
-	defer slowMirror.Close()
-
-	fastMirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Range") != "bytes=0-0" {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		w.Header().Set("Content-Type", "application/vnd.android.package-archive")
-		w.WriteHeader(http.StatusPartialContent)
-		_, _ = w.Write([]byte("P"))
-	}))
-	defer fastMirror.Close()
-
-	releaseMirrorPrefixes = []string{htmlMirror.URL + "/", slowMirror.URL + "/", fastMirror.URL + "/"}
-	engine := &nativeEngine{downloader: &Downloader{client: fastMirror.Client()}}
-	direct := "https://github.com/Xanerix/guoapp/releases/download/app-v2.0.7-120/guoapp-2.0.7%2B120-arm64-v8a.apk"
-
+func TestResolveUpdateDownloadPassesMuseLink(t *testing.T) {
+	engine := &nativeEngine{}
+	direct := "https://muse.ai/files/1/2/abc/pkg.zip"
 	resolved, err := engine.resolveUpdateDownload(context.Background(), direct)
-	if err != nil {
-		t.Fatalf("resolveUpdateDownload failed: %v", err)
-	}
-	want := fastMirror.URL + "/" + direct
-	if resolved != want {
-		t.Fatalf("resolved = %q, want %q", resolved, want)
+	if err != nil || resolved != direct {
+		t.Fatalf("resolved = %q, %v", resolved, err)
 	}
 }
 
 func TestResolveUpdateDownloadRejectsForeignURL(t *testing.T) {
-	originalProject := nativeProjectURL
-	t.Cleanup(func() { nativeProjectURL = originalProject })
-	nativeProjectURL = "https://github.com/Xanerix/guoapp"
-
-	engine := &nativeEngine{downloader: &Downloader{client: http.DefaultClient}}
-	_, err := engine.resolveUpdateDownload(context.Background(), "https://evil.example/releases/download/a/b.apk")
-	if err == nil || !strings.Contains(err.Error(), "不属于本项目") {
+	engine := &nativeEngine{}
+	_, err := engine.resolveUpdateDownload(context.Background(), "https://evil.example/pkg.apk")
+	if err == nil || !strings.Contains(err.Error(), "不属于预期来源") {
 		t.Fatalf("expected foreign URL rejection, got: %v", err)
+	}
+}
+
+func TestDecryptUpdateURLRoundTrip(t *testing.T) {
+	original := nativeUpdateKey
+	t.Cleanup(func() { nativeUpdateKey = original })
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i)
+	}
+	nativeUpdateKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	// cipher produced by encrypt-update tool format: base64(nonce||ct)
+	plain := "https://muse.ai/files/1/2/abc/pkg.zip"
+	block, _ := aes.NewCipher(key)
+	gcm, _ := cipher.NewGCM(block)
+	nonce := make([]byte, gcm.NonceSize())
+	sealed := gcm.Seal(nonce, nonce, []byte(plain), nil)
+	got, err := decryptUpdateURL(base64.StdEncoding.EncodeToString(sealed))
+	if err != nil || got != plain {
+		t.Fatalf("decrypt = %q, %v", got, err)
+	}
+	sealed[len(sealed)-1] ^= 1
+	if _, err := decryptUpdateURL(base64.StdEncoding.EncodeToString(sealed)); err == nil {
+		t.Fatal("tampered cipher decrypted")
+	}
+}
+
+func TestNativeUpdatePackageKey(t *testing.T) {
+	if nativeUpdatePackageKey("android", "arm64", false) != "android-arm64" ||
+		nativeUpdatePackageKey("windows", "amd64", true) != "windows-zip" ||
+		nativeUpdatePackageKey("windows", "amd64", false) != "windows-setup" ||
+		nativeUpdatePackageKey("linux", "amd64", false) != "" {
+		t.Fatal("package key mismatch")
 	}
 }

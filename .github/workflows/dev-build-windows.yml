@@ -53,6 +53,8 @@ jobs:
         shell: pwsh
         run: choco upgrade innosetup --no-progress -y
       - run: python scripts/build_windows.py
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release

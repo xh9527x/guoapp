@@ -51,6 +51,9 @@ class AppBuild:
         module_public_key = os.environ.get('MODULE_UPDATE_PUBLIC_KEY', '').strip()
         if module_public_key:
             flags += ' -X duanjuapp/native/core.nativeModuleUpdatePublicKey=' + module_public_key
+        update_key = os.environ.get('UPDATE_KEY', '').strip()
+        if update_key:
+            flags += ' -X duanjuapp/native/core.nativeUpdateKey=' + update_key
         project = os.environ.get('PROJECT_URL', '').strip()
         if project:
             flags += ' -X duanjuapp/native/core.nativeProjectURL=' + project

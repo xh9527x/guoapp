@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
@@ -7,6 +9,7 @@ import '../../header_preferences.dart';
 import '../../local_store.dart';
 import '../../page_animation.dart';
 import '../../theme_color.dart';
+import '../../tray_icon.dart';
 import '../app_scope.dart';
 import '../shell/navigation_dock.dart';
 import '../theme/app_theme.dart';
@@ -184,6 +187,28 @@ class AppearanceSettings extends StatelessWidget {
           onChanged: (value) =>
               saveSetting(context, () => store.setPageAnimation(value)),
         ),
+        if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) ...[
+          SwitchTile(
+            title: tr('在通知区域显示图标'),
+            value: store.trayIcon,
+            onChanged: (value) => saveSetting(context, () async {
+              await store.setTrayIcon(value);
+              await syncTrayIcon(value, store.closeToTray);
+            }),
+          ),
+          ValueTile<bool>(
+            title: tr('点击关闭按钮'),
+            options: {
+              false: tr('退出'),
+              true: tr('最小化到托盘后台运行'),
+            },
+            value: store.closeToTray,
+            onChanged: (value) => saveSetting(context, () async {
+              await store.setCloseToTray(value);
+              await syncTrayIcon(store.trayIcon, value);
+            }),
+          ),
+        ],
       ],
     );
     final content = _Section(

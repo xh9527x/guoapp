@@ -3,7 +3,10 @@ package core
 import (
 	"bytes"
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -21,6 +24,12 @@ import (
 )
 
 var nativeUpdateServer = ""
+
+// nativeUpdateKey is injected at build time via -ldflags -X from the
+// UPDATE_KEY CI secret; it never lives in the repository.
+var nativeUpdateKey = ""
+
+const nativeUpdateManifestURL = "https://raw.githubusercontent.com/xh9527x/guoapp/mod-v3/update/latest.json"
 
 var nativeProjectURL = ""
 
@@ -41,6 +50,63 @@ type nativeUpdate struct {
 	Version     string `json:"version,omitempty"`
 	URL         string `json:"url,omitempty"`
 	DownloadURL string `json:"downloadUrl,omitempty"`
+	SameVersion bool   `json:"sameVersion,omitempty"`
+	Size        int64  `json:"size,omitempty"`
+}
+
+type nativeUpdatePackage struct {
+	Cipher    string `json:"cipher"`
+	Size      int64  `json:"size"`
+	MD5       string `json:"md5"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+type nativeUpdateManifest struct {
+	Version  string                         `json:"version"`
+	Notes    string                         `json:"notes,omitempty"`
+	Packages map[string]nativeUpdatePackage `json:"packages"`
+}
+
+func nativeUpdatePackageKey(goos, goarch string, portable bool) string {
+	switch goos {
+	case "android":
+		if goarch == "arm64" {
+			return "android-arm64"
+		}
+	case "windows":
+		if portable {
+			return "windows-zip"
+		}
+		return "windows-setup"
+	}
+	return ""
+}
+
+func decryptUpdateURL(cipherText string) (string, error) {
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(nativeUpdateKey))
+	if err != nil || len(key) != 32 {
+		return "", errors.New("这个安装包没有配置更新密钥，无法检查更新")
+	}
+	raw, err := base64.StdEncoding.DecodeString(cipherText)
+	if err != nil {
+		return "", errors.New("更新链接密文无效")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	if len(raw) <= gcm.NonceSize() {
+		return "", errors.New("更新链接密文无效")
+	}
+	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
+	if err != nil {
+		return "", errors.New("更新链接解密失败")
+	}
+	return string(plain), nil
 }
 
 func nativeUpdateServers() []string {
@@ -91,27 +157,8 @@ func (engine *nativeEngine) installID() (string, error) {
 }
 
 func (engine *nativeEngine) reportUsage(ctx context.Context, version string) error {
-	if _, valid := nativeAppBuildNumber(version); !valid {
-		return errors.New("应用版本号无效")
-	}
-	servers := nativeUpdateServers()
-	if len(servers) == 0 {
-		return nil
-	}
-	id, err := engine.installID()
-	if err != nil {
-		return err
-	}
-	payload, err := json.Marshal(map[string]string{"id": id, "version": version, "platform": runtime.GOOS, "build": nativeAppBuildSlug()})
-	if err != nil {
-		return err
-	}
-	for _, server := range servers {
-		if err = engine.postUsage(ctx, server, payload); err == nil || ctx.Err() != nil {
-			return err
-		}
-	}
-	return err
+	// Custom builds do not ping the upstream usage server.
+	return nil
 }
 
 func (engine *nativeEngine) postUsage(ctx context.Context, server string, payload []byte) error {
@@ -136,47 +183,76 @@ func (engine *nativeEngine) checkUpdate(ctx context.Context, version string) (na
 	if !valid {
 		return nativeUpdate{}, errors.New("应用版本号无效")
 	}
-	servers := nativeUpdateServers()
-	if len(servers) == 0 {
-		return nativeUpdate{}, errors.New("这个安装包没有配置更新服务器，无法检查更新")
-	}
-	var latest nativeUpdate
-	var err error
-	for _, server := range servers {
-		if latest, err = engine.fetchLatest(ctx, server); err == nil || ctx.Err() != nil {
-			break
-		}
-	}
+	manifest, err := engine.fetchUpdateManifest(ctx)
 	if err != nil {
-		return nativeUpdate{}, fmt.Errorf("更新服务器请求失败：%w", err)
+		return nativeUpdate{}, err
 	}
-	number, valid := nativeAppBuildNumber(latest.Version)
+	number, valid := nativeAppBuildNumber(manifest.Version)
 	if !valid {
-		return nativeUpdate{}, errors.New("更新服务器没有返回有效的版本号")
+		return nativeUpdate{}, errors.New("更新清单没有有效的版本号")
 	}
-	if number <= current {
+	if number < current {
 		return nativeUpdate{}, nil
 	}
-	prefix := nativeReleasePrefix()
-	if prefix == "" {
-		return nativeUpdate{}, errors.New("这个安装包没有配置项目地址，无法确认新版本的发布页")
+	key := nativeUpdatePackageKey(runtime.GOOS, runtime.GOARCH, isPortableWindows())
+	pkg, ok := manifest.Packages[key]
+	if !ok || pkg.Cipher == "" {
+		return nativeUpdate{}, nil
 	}
-	if !strings.HasPrefix(latest.URL, prefix) {
-		return nativeUpdate{}, errors.New("更新服务器返回的发布页不属于本项目，已忽略")
+	if expires, err := time.Parse(time.RFC3339, pkg.ExpiresAt); err == nil && time.Now().After(expires) {
+		return nativeUpdate{}, errors.New("更新链接已过期，请联系刷新")
 	}
-	downloadURL := nativeReleaseDownloadURL(
-		latest.Version,
-		latest.URL,
-		runtime.GOOS,
-		runtime.GOARCH,
-		isPortableWindows(),
-	)
+	downloadURL, err := decryptUpdateURL(pkg.Cipher)
+	if err != nil {
+		return nativeUpdate{}, err
+	}
+	if !strings.HasPrefix(downloadURL, "https://muse.ai/files/") {
+		return nativeUpdate{}, errors.New("更新链接不属于预期来源，已忽略")
+	}
 	return nativeUpdate{
 		Available:   true,
-		Version:     latest.Version,
-		URL:         latest.URL,
+		Version:     manifest.Version,
+		URL:         downloadURL,
 		DownloadURL: downloadURL,
+		SameVersion: number == current,
+		Size:        pkg.Size,
 	}, nil
+}
+
+func (engine *nativeEngine) fetchUpdateManifest(ctx context.Context) (nativeUpdateManifest, error) {
+	urls := []string{nativeUpdateManifestURL}
+	for _, mirror := range releaseMirrorPrefixes {
+		urls = append(urls, strings.TrimRight(mirror, "/")+"/"+nativeUpdateManifestURL)
+	}
+	var lastErr error
+	for _, target := range urls {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+		if err != nil {
+			return nativeUpdateManifest{}, err
+		}
+		response, err := engine.downloader.client.Do(request)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if response.StatusCode != http.StatusOK {
+			response.Body.Close()
+			lastErr = fmt.Errorf("检查更新失败：HTTP %d", response.StatusCode)
+			continue
+		}
+		var manifest nativeUpdateManifest
+		err = json.NewDecoder(io.LimitReader(response.Body, 65536)).Decode(&manifest)
+		response.Body.Close()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		return manifest, nil
+	}
+	if lastErr != nil {
+		return nativeUpdateManifest{}, fmt.Errorf("更新清单请求失败：%w", lastErr)
+	}
+	return nativeUpdateManifest{}, errors.New("更新清单请求失败")
 }
 
 func isPortableWindows() bool {
@@ -248,45 +324,10 @@ func nativeReleaseDownloadURL(version, releaseURL, goos, goarch string, portable
 }
 
 func (engine *nativeEngine) resolveUpdateDownload(ctx context.Context, directURL string) (string, error) {
-	prefix := nativeReleasePrefix()
-	if prefix == "" {
-		return "", errors.New("这个安装包没有配置项目地址，无法生成镜像下载链接")
+	if !strings.HasPrefix(directURL, "https://muse.ai/files/") {
+		return "", errors.New("下载链接不属于预期来源，已忽略")
 	}
-	if !strings.HasPrefix(directURL, prefix+"download/") {
-		return "", errors.New("下载链接不属于本项目，已忽略")
-	}
-	if len(releaseMirrorPrefixes) == 0 {
-		return "", errors.New("未配置可用镜像源")
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, releaseMirrorProbeTimeout)
-	defer cancel()
-
-	type probeResult struct {
-		url string
-		err error
-	}
-	results := make(chan probeResult, len(releaseMirrorPrefixes))
-	for _, mirror := range releaseMirrorPrefixes {
-		candidate := strings.TrimRight(mirror, "/") + "/" + directURL
-		go func(target string) {
-			err := engine.probeReleaseMirror(probeCtx, target)
-			results <- probeResult{url: target, err: err}
-		}(candidate)
-	}
-
-	var lastErr error
-	for range releaseMirrorPrefixes {
-		result := <-results
-		if result.err == nil {
-			cancel()
-			return result.url, nil
-		}
-		lastErr = result.err
-	}
-	if lastErr != nil {
-		return "", fmt.Errorf("镜像测速失败：%w", lastErr)
-	}
-	return "", errors.New("所有镜像源均不可用")
+	return directURL, nil
 }
 
 func (engine *nativeEngine) probeReleaseMirror(ctx context.Context, target string) error {

@@ -893,6 +893,8 @@ class NativeRepository extends AppRepository {
             version: result['version'] as String,
             url: result['url'] as String,
             downloadUrl: result['downloadUrl'] as String? ?? '',
+            sameVersion: result['sameVersion'] == true,
+            size: (result['size'] as num?)?.toInt() ?? 0,
           )
         : null;
   }
