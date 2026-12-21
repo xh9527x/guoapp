@@ -42,7 +42,9 @@ var releaseMirrorPrefixes = []string{
 
 const releaseMirrorProbeTimeout = 6 * time.Second
 
-var nativeAppVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+\+(\d+)$`)
+// Version form: 2.0.7+121.20261221-1735 (build number decides new/old,
+// datetime suffix identifies the build). Datetime suffix optional for old builds.
+var nativeAppVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+\+(\d+)(?:\.\d{8}-\d{4})?$`)
 var nativeInstallIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 type nativeUpdate struct {

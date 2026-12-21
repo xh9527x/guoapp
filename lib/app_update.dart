@@ -1,6 +1,7 @@
 import 'package:package_info_plus/package_info_plus.dart';
 
 const appBuildChannel = String.fromEnvironment('BUILD_CHANNEL');
+const appBuildDatetime = String.fromEnvironment('BUILD_DATETIME');
 
 class AppUpdate {
   const AppUpdate({
@@ -33,5 +34,6 @@ String formatDisplayVersion(
 
 Future<String> currentAppVersion() async {
   final info = await PackageInfo.fromPlatform();
-  return '${info.version}+${baseBuildNumber(info.buildNumber)}';
+  final base = '${info.version}+${baseBuildNumber(info.buildNumber)}';
+  return appBuildDatetime.isEmpty ? base : '$base.$appBuildDatetime';
 }
