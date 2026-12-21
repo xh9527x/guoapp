@@ -1060,15 +1060,18 @@ const englishTexts = <String, String>{
   '记录中 · 模块的请求与响应全留档 · 已存 {0} 条':
       'Recording · module requests and responses kept in full · {0} stored',
   '抓包开关': 'Capture switch',
-  '记录中 · 只抓模块站源，无痕不抓': 'Recording · module sources only, incognito excluded',
+  '记录中 · 抓包开启时无痕站源也会记录':
+      'Recording · incognito sources are also recorded while capture is on',
   '已关闭 · 关时零开销、零记录': 'Off · zero overhead, nothing recorded',
   '已用 {0} · {1} 条 · 上限 {2} MB': 'Used {0} · {1} records · limit {2} MB',
   '容量上限': 'Capacity limit',
   '抓取范围': 'Capture scope',
   '只模块': 'Modules only',
   '脱敏': 'Masking',
-  '单条响应体上限 512 KB，超了截断并标记；分片和图片不存体。数据只存本机，不进备份、不上报。保留方式：容量滚动淘汰最旧 + 手动清空。':
-      'Each response body is capped at 512 KB (truncated and marked); segments and images store metadata only. Data stays on this device, never backed up or reported. Retention: oldest rolled out at capacity, plus manual clear.',
+  '查看与导出时 cookie/token/签名打码':
+      'Cookies, tokens and signatures masked when viewing and exporting',
+  '单条响应体上限 512 KB，超了截断并标记；分片和图片不存体。数据只存本机，不进备份、不上报。抓包开启时无痕站源也会记录。保留方式：容量滚动淘汰最旧 + 手动清空。':
+      'Each response body is capped at 512 KB (truncated and marked); segments and images store metadata only. Data stays on this device, never backed up or reported. Incognito sources are also recorded while capture is on. Retention: oldest rolled out at capacity, plus manual clear.',
   '搜索 URL、站源或响应体，如 xhr、mp4、403':
       'Search URL, source or response body, e.g. xhr, mp4, 403',
   '退出本组': 'Exit group',

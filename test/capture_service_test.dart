@@ -32,6 +32,49 @@ void main() {
       expect(masked['Authorization']!.single, '•••');
     });
 
+    test('set-cookie headers masked in view and export', () {
+      final masked = CaptureMask.maskHeaders({
+        'Set-Cookie': [
+          'PHPSESSID=abc123; path=/; domain=.example.com; HttpOnly',
+          'dle_password=deadbeef; expires=Wed, 01 Jan 2030 00:00:00 GMT',
+        ],
+        'cookie': ['kt_acctoken=tok123; theme=dark'],
+        'Referer': ['https://example.com/play?sign=secret&page=2'],
+      });
+      final joined = masked.values.expand((values) => values).join('\n');
+      expect(joined, isNot(contains('abc123')));
+      expect(joined, isNot(contains('deadbeef')));
+      expect(joined, isNot(contains('tok123')));
+      expect(joined, isNot(contains('dark')));
+      expect(joined, isNot(contains('secret')));
+      expect(joined, contains('PHPSESSID=•••'));
+      expect(joined, contains('HttpOnly'));
+      expect(joined, contains('page=2'));
+    });
+
+    test('cookie contexts in body mask generic cookie names', () {
+      final masked = CaptureMask.maskBody(
+        'Set-Cookie: ac=xyz789; theme=dark; Path=/\n'
+        '<script>document.cookie = "lang=zh; uid2=42";</script>\n'
+        'Authorization: Bearer abc.def.ghi',
+      );
+      expect(masked, isNot(contains('xyz789')));
+      expect(masked, isNot(contains('dark')));
+      expect(masked, isNot(contains('lang=zh')));
+      expect(masked, isNot(contains('uid2=42')));
+      expect(masked, isNot(contains('abc.def.ghi')));
+      expect(masked, contains('ac=•••'));
+    });
+
+    test('json string cookie header masked', () {
+      final masked = CaptureMask.maskBody(
+        '{"headers":"Cookie: ac=xyz789; theme=dark","ok":true}',
+      );
+      expect(masked, isNot(contains('xyz789')));
+      expect(masked, isNot(contains('dark')));
+      expect(masked, contains('"ok": true'));
+    });
+
     test('json body masks sensitive fields, keeps structure', () {
       final masked = CaptureMask.maskBody(
         '{"data":{"url":"https://x.example/v.m3u8?hash=deadbeef","title":"hi"},"access_token":"t1"}',
@@ -82,9 +125,16 @@ void main() {
       kind: 'fetchText',
       method: 'GET',
       url: 'https://www.eporner.com/xhr?hash=secret',
+      requestHeaders: {
+        'Cookie': ['session=cookie-secret; theme=dark'],
+      },
       status: 200,
+      responseHeaders: {
+        'Set-Cookie': ['PHPSESSID=set-secret; path=/; HttpOnly'],
+      },
       responseBody: '{"token":"abc","ok":true}',
       responseSize: 24,
+      note: 'retry sign=note-secret',
     );
     final zip = buildCaptureZip([record], mask: true);
     // 本地文件头签名 + EOCD 签名。
@@ -97,6 +147,10 @@ void main() {
     expect(text, contains('"masked": true'));
     expect(text, isNot(contains('hash=secret')));
     expect(text, isNot(contains('"abc"')));
+    expect(text, isNot(contains('cookie-secret')));
+    expect(text, isNot(contains('set-secret')));
+    expect(text, isNot(contains('note-secret')));
+    expect(text, contains('PHPSESSID='));
     // 未脱敏导出保留原文。
     final raw = utf8.decode(
       buildCaptureZip([record], mask: false),
@@ -133,6 +187,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('只看本组'), findsOneWidget);
     expect(find.textContaining('脱敏已开'), findsOneWidget);
+  });
+
+  testWidgets('capture settings fit 360dp, incognito notice shown', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      AppScope(
+        repository: _CaptureRepository(),
+        child: const MaterialApp(home: Scaffold(body: CaptureView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('抓包开启时无痕站源也会记录'), findsWidgets);
+    // 脱敏开关完整落在 360dp 内（旧布局被挤出右缘）。
+    final maskSwitch = find.byType(Switch).last;
+    final rect = tester.getRect(maskSwitch);
+    expect(rect.right, lessThanOrEqualTo(360));
+    expect(rect.left, greaterThanOrEqualTo(0));
   });
 
   test('crc32 known value', () {

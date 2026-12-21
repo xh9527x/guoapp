@@ -138,12 +138,18 @@ func TestCaptureGates(t *testing.T) {
 	if stats := downloader.capture.stats(); stats.Count != 1 {
 		t.Fatalf("scope=all recorded %d, want 1", stats.Count)
 	}
-	// 无痕：不记。
+	// 无痕：抓包显式开启时也记（all 与 adult 两档都不挡）。
 	downloader.setIncognitoMode("all")
 	downloader.captureRecord(captureSession{ID: "cap-3", Source: "sextb", Action: "detail", Module: true},
 		captureRecord{Kind: "fetchText", URL: "https://sextb.net/"})
-	if stats := downloader.capture.stats(); stats.Count != 1 {
-		t.Fatalf("incognito recorded, count %d want 1", stats.Count)
+	if stats := downloader.capture.stats(); stats.Count != 2 {
+		t.Fatalf("incognito all not recorded, count %d want 2", stats.Count)
+	}
+	downloader.setIncognitoMode("adult")
+	downloader.captureRecord(captureSession{ID: "cap-4", Source: "sextb", Action: "detail", Module: true},
+		captureRecord{Kind: "fetchText", URL: "https://sextb.net/"})
+	if stats := downloader.capture.stats(); stats.Count != 3 {
+		t.Fatalf("incognito adult not recorded, count %d want 3", stats.Count)
 	}
 }
 

@@ -328,8 +328,11 @@ class _CaptureViewState extends State<CaptureView> {
                   ],
                 ),
               ),
-              Row(
+              // 360dp 下三按钮+条数一行放不下（实测溢出 50px），用 Wrap
+              // 让条数折到下一行，宽屏仍一行。
+              Wrap(
                 spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   FocusRing(
                     radius: 999,
@@ -355,7 +358,6 @@ class _CaptureViewState extends State<CaptureView> {
                       label: Text(tr('刷新')),
                     ),
                   ),
-                  const Spacer(),
                   Text(
                     tr('{0} 条', [visible.length]),
                     style: TextStyle(color: colors.onSurfaceVariant),
@@ -418,7 +420,7 @@ class _CaptureViewState extends State<CaptureView> {
                       ),
                       Text(
                         _settings.enabled
-                            ? tr('记录中 · 只抓模块站源，无痕不抓')
+                            ? tr('记录中 · 抓包开启时无痕站源也会记录')
                             : tr('已关闭 · 关时零开销、零记录'),
                         style: TextStyle(
                           fontSize: 12,
@@ -468,6 +470,10 @@ class _CaptureViewState extends State<CaptureView> {
                 Text('${_settings.capacityMb} MB'),
               ],
             ),
+            // 范围与脱敏拆两行：一行塞下在窄屏会把脱敏开关挤出右缘
+            // （2026-12-21 真机截图）。360dp 算术：页边距 32 + 卡内边距
+            // 32，内容宽 296；范围行 标签 56 + 间距 8 + 分段按钮约 200
+            // = 264 < 296；脱敏行 标签 28 + 开关 52，Spacer 吸收余量。
             Row(
               spacing: 8,
               children: [
@@ -484,8 +490,21 @@ class _CaptureViewState extends State<CaptureView> {
                     visualDensity: VisualDensity.compact,
                   ),
                 ),
-                const Spacer(),
+              ],
+            ),
+            Row(
+              spacing: 8,
+              children: [
                 Text(tr('脱敏')),
+                Expanded(
+                  child: Text(
+                    tr('查看与导出时 cookie/token/签名打码'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
                 Switch(
                   value: _settings.mask,
                   onChanged: (value) => _save(_settings.copyWith(mask: value)),
@@ -494,7 +513,7 @@ class _CaptureViewState extends State<CaptureView> {
             ),
             Text(
               tr(
-                '单条响应体上限 512 KB，超了截断并标记；分片和图片不存体。数据只存本机，不进备份、不上报。保留方式：容量滚动淘汰最旧 + 手动清空。',
+                '单条响应体上限 512 KB，超了截断并标记；分片和图片不存体。数据只存本机，不进备份、不上报。抓包开启时无痕站源也会记录。保留方式：容量滚动淘汰最旧 + 手动清空。',
               ),
               style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
             ),

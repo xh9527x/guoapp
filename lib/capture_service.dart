@@ -186,7 +186,7 @@ class CaptureRecord {
     if (rewrittenBody.isNotEmpty)
       'rewrittenBody': CaptureMask.maybeBody(rewrittenBody, mask),
     if (detail.isNotEmpty) 'detail': CaptureMask.maybeBody(detail, mask),
-    if (note.isNotEmpty) 'note': note,
+    if (note.isNotEmpty) 'note': CaptureMask.maybeText(note, mask),
     if (error.isNotEmpty) 'error': CaptureMask.maybeText(error, mask),
     'durationMs': durationMs,
   };
@@ -203,6 +203,17 @@ class CaptureMask {
   );
   static final _ip = RegExp(r'\b(?:\d{1,3}\.){3}\d{1,3}\b');
   static final _pair = RegExp(r'([A-Za-z0-9_\-\[\].]+)=([^&\s;"<>]+)');
+  // 正文里的 cookie 上下文：Cookie:/Set-Cookie: 头行、document.cookie 赋值。
+  // 这类上下文里所有 pair 的值都是 cookie 值，通用名（theme/lang/ac…）
+  // 也要打码，不能只靠敏感名匹配。
+  static final _cookieContext = RegExp(
+    r'''(set-cookie|cookie)(["']?\s*[:=]\s*["']?)([^\n\r"'<>]+)''',
+    caseSensitive: false,
+  );
+  static final _bearer = RegExp(
+    r'\b(Bearer|Basic)\s+[A-Za-z0-9._\-+/=]+',
+    caseSensitive: false,
+  );
 
   static bool sensitiveName(String name) => _sensitiveName.hasMatch(name);
 
@@ -216,7 +227,21 @@ class CaptureMask {
     bool mask,
   ) => mask ? maskHeaders(headers) : headers;
 
-  static String maskText(String text) => text.replaceAll(_ip, masked);
+  static String maskCookieContexts(String text) =>
+      text.replaceAllMapped(_cookieContext, (match) {
+        // 值尾巴可能带 HTML/JS 标点，只打码 cookie 段本身。
+        final raw = match.group(3)!;
+        final trimmed = raw.trimRight();
+        final suffix = raw.substring(trimmed.length);
+        return '${match.group(1)}${match.group(2)}'
+            '${maskCookieValue(trimmed)}$suffix';
+      });
+
+  static String maskText(String text) => maskPairs(
+    maskCookieContexts(
+      text,
+    ).replaceAllMapped(_bearer, (match) => '${match.group(1)} $masked'),
+  ).replaceAll(_ip, masked);
 
   static String maskUrl(String url) {
     final uri = Uri.tryParse(url);
@@ -282,7 +307,7 @@ class CaptureMask {
         // 不是合法 JSON 就按文本打码。
       }
     }
-    return maskText(maskPairs(body));
+    return maskText(body);
   }
 
   static Object? _maskJson(Object? value) {
@@ -303,7 +328,7 @@ class CaptureMask {
     if (text.startsWith('http://') || text.startsWith('https://')) {
       return maskUrl(text);
     }
-    return maskPairs(text);
+    return maskText(text);
   }
 }
 

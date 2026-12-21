@@ -21,7 +21,8 @@ import (
 // 抓包（2026-12-21 替换播放链追踪）：开关打开后，模块站源的每个请求与响应
 // 全文留档（完整 URL/头/体/状态/耗时），按会话 id 串联一次动作的全部请求，
 // 供真机直接抓内容页数据写/修模块。数据只存 app 私有目录 logs/capture/，
-// 不进备份、不上报；无痕站源不抓；默认只抓模块站源、默认关（关时零记录）。
+// 不进备份、不上报；默认只抓模块站源、默认关（关时零记录）。抓包是用户
+// 显式开启的调试功能，开启时无痕站源也记录（抓包页明示）；无痕本身行为不变。
 // 脱敏在查看/导出时做（Dart 侧），落盘是原文——导出文件含 token，导出前提醒。
 
 const (
@@ -459,7 +460,10 @@ func captureHeaderMap(header map[string]string) map[string][]string {
 	return converted
 }
 
-// captureEnabledFor 是所有挂点的总闸：开关、范围（默认只模块）、无痕。
+// captureEnabledFor 是所有挂点的总闸：开关、范围（默认只模块）。
+// 不查无痕：抓包开关是用户显式开启的调试功能，开启即记录（含无痕站源，
+// 抓包页明示）；旧追踪/日志被无痕闸静默吞掉正是这次要修的。无痕本身
+// 的隐藏/不留痕行为不变，只是不再挡抓包。
 func (d *Downloader) captureEnabledFor(session captureSession) bool {
 	if d == nil || d.capture == nil {
 		return false
@@ -469,9 +473,6 @@ func (d *Downloader) captureEnabledFor(session captureSession) bool {
 		return false
 	}
 	if settings.Scope != captureScopeAll && !session.Module {
-		return false
-	}
-	if d.incognitoMode() == "all" || (session.Source != "" && d.isIncognito(session.Source)) {
 		return false
 	}
 	return true
