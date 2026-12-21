@@ -64,7 +64,7 @@ List<SourceModule> _arranged(List<SourceModule> modules, List<String> order) {
   return [for (final id in order) ?byId.remove(id), ...byId.values];
 }
 
-List<String> get _tabLabels => [tr('已安装'), tr('手动'), tr('在线仓库'), tr('内置')];
+List<String> get _tabLabels => [tr('已安装'), tr('手动安装'), tr('在线仓库'), tr('内置')];
 
 class _ModulesPageState extends State<ModulesPage>
     with SingleTickerProviderStateMixin {
@@ -91,6 +91,7 @@ class _ModulesPageState extends State<ModulesPage>
   );
   final _groupFocus = [for (final _ in _tabLabels) FocusNode()];
   var _detailFocused = false;
+  var _tabsExpanded = false;
 
   LocalStore get _store => widget.store;
 
@@ -120,6 +121,7 @@ class _ModulesPageState extends State<ModulesPage>
   }
 
   void _tabChanged() {
+    if (_tabs.index >= 2) _tabsExpanded = true;
     if (!_tabs.indexIsChanging) setState(() {});
   }
 
@@ -774,33 +776,93 @@ class _ModulesPageState extends State<ModulesPage>
     );
   }
 
-  Widget _tabBar() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 4),
-    child: TabBar(
-      controller: _tabs,
-      isScrollable: true,
-      tabAlignment: TabAlignment.start,
-      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-      labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-      unselectedLabelStyle: const TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w500,
-      ),
-      tabs: [
-        for (final (index, label) in _tabLabels.indexed)
-          Tab(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 6,
-              children: [
-                Text(label),
-                if (_tabCounts[index] case final count?) _countBadge(count),
-              ],
+  Widget _tabItem(int index) {
+    final colors = Theme.of(context).colorScheme;
+    final selected = _tabs.index == index;
+    return Expanded(
+      child: InkWell(
+        onTap: () => _tabs.animateTo(index),
+        child: Container(
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? colors.primary : Colors.transparent,
+                width: 3,
+              ),
             ),
           ),
-      ],
-    ),
-  );
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              Flexible(
+                child: Text(
+                  _tabLabels[index],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected
+                        ? colors.primary
+                        : colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              if (_tabCounts[index] case final count?) _countBadge(count),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tabBar() {
+    final colors = Theme.of(context).colorScheme;
+    final visible = _tabsExpanded ? const [0, 1, 2, 3] : const [0, 1];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: () => setState(() {
+              _tabsExpanded = !_tabsExpanded;
+              if (!_tabsExpanded && _tabs.index >= 2) _tabs.index = 0;
+            }),
+            child: SizedBox(
+              height: 48,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _tabsExpanded ? tr('收起') : tr('更多'),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    Icon(
+                      _tabsExpanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      size: 20,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          for (final index in visible) _tabItem(index),
+        ],
+      ),
+    );
+  }
 
   Widget _body() => Column(
     children: [
