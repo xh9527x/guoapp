@@ -6,6 +6,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'app_device.dart';
 import 'picture_in_picture.dart';
+import 'tray_icon.dart';
 import 'wide_window.dart';
 
 const _key = 'mainWindow';
@@ -121,10 +122,10 @@ class WindowFrameKeeper with WindowListener {
 
   @override
   void onWindowClose() async {
-    if (!rememberMaximized) {
-      if (_saveTimer?.isActive ?? false) {
-        unawaited(_queueSave());
-      }
+    // 最小化到托盘：只保存窗口位置，隐藏交给托盘 handler，
+    // 不能真关窗口（否则与 hide 竞争、点 X 直接退出）。
+    if (closeToTrayEnabled.value) {
+      unawaited(_queueSave());
       return;
     }
     if (_closing) return;

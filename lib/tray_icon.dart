@@ -132,9 +132,11 @@ Future<void> syncTrayIcon(bool icon, bool closeToTray) async {
     } else {
       await _hideIcon();
     }
-    // 后台运行时拦截关闭按钮；退出模式放行（Linux 退出守卫除外）。
+    // 常开拦截关闭按钮：托盘隐藏与窗口位置保存都靠它；
+    // 退出模式由 WindowFrameKeeper 保存后自行 close 放行
+    // （Linux 退出守卫已常开，不在此重复）。
     if (!Platform.isLinux) {
-      await windowManager.setPreventClose(closeToTray);
+      await windowManager.setPreventClose(true);
     }
   } catch (error) {
     DiaryService.add('[App] 托盘同步失败: $error');
