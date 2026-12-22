@@ -20,6 +20,7 @@ import '../widgets/choice_panel.dart';
 import '../widgets/cover_backdrop.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/focus_ring.dart';
+import '../widgets/browser_open_button.dart';
 import '../widgets/follow_button.dart';
 import '../theme/motion.dart';
 import '../theme/app_theme.dart';
@@ -646,9 +647,16 @@ class _DetailPageState extends State<DetailPage> {
                         children: [
                           _cover(drama, m),
                           Expanded(
-                            child: _enter(0, _followingHeadline(details, m, 0)),
+                            child: _enter(
+                              0,
+                              _followingHeadline(details, m, 0, follow: false),
+                            ),
                           ),
                         ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: _enter(4, _phoneActionRow(details, m)),
                       ),
                       if (_stats(drama, m) case final stats?)
                         Padding(
@@ -754,26 +762,59 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
-  List<Widget> _followActions(Drama drama, _Metrics m) => [
+  Widget _phoneActionRow(DramaDetails details, _Metrics m) {
+    final drama = details.drama;
+    final url = browserPageUrl(drama, details.episodes);
+    return Row(
+      spacing: 10,
+      children: [
+        if (url.isNotEmpty)
+          Expanded(
+            child: BrowserOpenPill(url: url, height: m.follow),
+          ),
+        Expanded(
+          child: FollowPill(
+            store: widget.store,
+            drama: drama,
+            height: m.follow,
+            radius: 12,
+          ),
+        ),
+        if (widget.store.canManageOtherFollows) _otherFollowIcon(drama, m),
+      ],
+    );
+  }
+
+  Widget _otherFollowIcon(Drama drama, _Metrics m) => FocusRing(
+    radius: m.follow / 2,
+    child: IconButton.filledTonal(
+      tooltip: tr('为其他用户追剧'),
+      onPressed: () => _manageOtherFollows(drama),
+      style: IconButton.styleFrom(
+        minimumSize: Size.square(m.follow),
+        fixedSize: Size.square(m.follow),
+      ),
+      icon: Icon(Icons.group_add_outlined, size: m.follow * 0.48),
+    ),
+  );
+
+  List<Widget> _followActions(
+    Drama drama,
+    _Metrics m, [
+    DramaDetails? details,
+  ]) => [
+    if (browserPageUrl(drama, details?.episodes ?? const []).isNotEmpty)
+      BrowserOpenPill(
+        url: browserPageUrl(drama, details?.episodes ?? const []),
+        height: m.follow,
+      ),
     FollowPill(
       store: widget.store,
       drama: drama,
       height: m.follow,
       radius: m == _pad ? null : 12,
     ),
-    if (widget.store.canManageOtherFollows)
-      FocusRing(
-        radius: m.follow / 2,
-        child: IconButton.filledTonal(
-          tooltip: tr('为其他用户追剧'),
-          onPressed: () => _manageOtherFollows(drama),
-          style: IconButton.styleFrom(
-            minimumSize: Size.square(m.follow),
-            fixedSize: Size.square(m.follow),
-          ),
-          icon: Icon(Icons.group_add_outlined, size: m.follow * 0.48),
-        ),
-      ),
+    if (widget.store.canManageOtherFollows) _otherFollowIcon(drama, m),
   ];
 
   Widget _desktopPage(DramaDetails details) {
@@ -825,7 +866,7 @@ class _DetailPageState extends State<DetailPage> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       SizedBox(width: 206, child: _playButton(details, m)),
-                      ..._followActions(drama, m),
+                      ..._followActions(drama, m, details),
                       if (_canDownload) _downloadButton(m),
                     ],
                   ),
@@ -1326,26 +1367,31 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
-  Widget _followingHeadline(DramaDetails details, _Metrics m, double top) =>
-      ConstrainedBox(
-        constraints: BoxConstraints(minHeight: m.cover.height - top),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            _headline(details, m, spacing: m == _phone ? 6 : 8),
-            Padding(
-              padding: EdgeInsets.only(top: m == _phone ? 8 : 12),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [..._followActions(details.drama, m)],
-              ),
+  Widget _followingHeadline(
+    DramaDetails details,
+    _Metrics m,
+    double top, {
+    bool follow = true,
+  }) => ConstrainedBox(
+    constraints: BoxConstraints(minHeight: m.cover.height - top),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _headline(details, m, spacing: m == _phone ? 6 : 8),
+        if (follow)
+          Padding(
+            padding: EdgeInsets.only(top: m == _phone ? 8 : 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [..._followActions(details.drama, m, details)],
             ),
-          ],
-        ),
-      );
+          ),
+      ],
+    ),
+  );
 
   Widget? _stats(Drama drama, _Metrics m) {
     final stats = [

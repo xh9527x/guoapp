@@ -38,11 +38,12 @@ class SourceSite {
     entryLabel: json['entryName'] as String? ?? '',
     available: json['available'] == true,
     pagedSearch: json['search'] == true,
-    searchCategories: List.unmodifiable([
-      for (final raw in json['searchCategories'] as List? ?? const [])
-        if (raw is Map)
-          CatalogCategory.fromJson(_jsonMap(raw)),
-    ].where((item) => item.id.isNotEmpty && item.name.isNotEmpty)),
+    searchCategories: List.unmodifiable(
+      [
+        for (final raw in json['searchCategories'] as List? ?? const [])
+          if (raw is Map) CatalogCategory.fromJson(_jsonMap(raw)),
+      ].where((item) => item.id.isNotEmpty && item.name.isNotEmpty),
+    ),
     searchSuggestions: json['suggestions'] == true,
     recommends: json['recommendations'] == true,
     danmaku: json['danmaku'] == true,
@@ -176,6 +177,7 @@ class Drama {
     this.tags = const [],
     this.releaseStatus = '',
     this.badge = '',
+    this.pageUrl = '',
   }) : vipStatus = vip;
   final String id;
   final String source;
@@ -194,6 +196,7 @@ class Drama {
   final List<String> tags;
   final String releaseStatus;
   final String badge;
+  final String pageUrl;
   String get releaseLabel => switch (releaseStatus) {
     'finished' || 'completed' => tr('已完结'),
     'ongoing' => tr('连载中'),
@@ -223,6 +226,7 @@ class Drama {
     tags: (json['tags'] as List? ?? const []).whereType<String>().toList(),
     releaseStatus: json['releaseStatus'] as String? ?? '',
     badge: json['badge'] as String? ?? '',
+    pageUrl: json['pageUrl'] as String? ?? '',
   );
   Map<String, dynamic> toJson() => {
     'metadataSchema': 1,
@@ -242,6 +246,7 @@ class Drama {
     'tags': tags,
     'releaseStatus': releaseStatus,
     'badge': badge,
+    'pageUrl': pageUrl,
   };
 
   Drama merge(Drama fresh) {
@@ -285,8 +290,34 @@ class Drama {
           ? releaseStatus
           : fresh.releaseStatus,
       badge: fresh.badge.isEmpty ? badge : fresh.badge,
+      pageUrl: fresh.pageUrl.isEmpty ? pageUrl : fresh.pageUrl,
     );
   }
+}
+
+/// 浏览器打开用的原站页面地址：优先 drama.pageUrl，
+/// 其次章节 pageUrl/videoUrl（模块常用详情页地址），
+/// 再次 sourceId/id 本身是 http 地址时。无可用地址返回空串（隐藏按钮）。
+String browserPageUrl(Drama drama, [List<Episode> episodes = const []]) {
+  bool usable(String value) {
+    final uri = Uri.tryParse(value.trim());
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty &&
+        !uri.path.endsWith('.m3u8') &&
+        !uri.path.endsWith('.mp4');
+  }
+
+  if (usable(drama.pageUrl)) return drama.pageUrl.trim();
+  for (final episode in episodes) {
+    for (final key in ['pageUrl', 'videoUrl']) {
+      final value = episode.raw[key];
+      if (value is String && usable(value)) return value.trim();
+    }
+  }
+  if (usable(drama.sourceId)) return drama.sourceId.trim();
+  if (usable(drama.id)) return drama.id.trim();
+  return '';
 }
 
 bool _sameImage(String a, String b) {

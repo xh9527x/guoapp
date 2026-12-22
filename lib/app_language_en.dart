@@ -344,6 +344,7 @@ const englishTexts = <String, String>{
   '播放 第 {0} 集': 'Play episode {0}',
   '已追剧': 'Following',
   '追剧': 'Follow',
+  '浏览器打开': 'Open in browser',
   '简介': 'Synopsis',
   '设备注册未完成，请重试': 'Device registration didn\'t finish. Please try again',
   '正在注册设备...': 'Registering device...',
@@ -1238,8 +1239,10 @@ const englishTexts = <String, String>{
   '下载更新': 'Download update',
   '当前版本 {0}': 'Current version {0}',
   '当前版本 {0}。{1}': 'Current version {0}. {1}',
-  '当前版本 {0}。选「不再提醒」后可在设置 › 关于中重新打开检查更新。{1}': 'Current version {0}. Choose Do not remind me to turn update checks back on in Settings > About. {1}',
-  '安装包大小 {0} 字节，下载后请核对大小。': 'Package size {0} bytes; verify the size after downloading.',
+  '当前版本 {0}。选「不再提醒」后可在设置 › 关于中重新打开检查更新。{1}':
+      'Current version {0}. Choose Do not remind me to turn update checks back on in Settings > About. {1}',
+  '安装包大小 {0} 字节，下载后请核对大小。':
+      'Package size {0} bytes; verify the size after downloading.',
   '加速下载': 'Mirror download',
   'GitHub 发布页': 'GitHub release',
   '正在选择可用镜像…': 'Finding an available mirror…',

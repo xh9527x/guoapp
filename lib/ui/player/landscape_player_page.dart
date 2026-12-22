@@ -22,6 +22,7 @@ import '../widgets/motion/motion_widgets.dart';
 import 'cast_page.dart';
 import 'danmaku_overlay.dart';
 import 'danmaku_settings.dart';
+import '../widgets/browser_open_button.dart';
 import '../widgets/follow_button.dart';
 import 'episode_grid.dart';
 import 'mini_player.dart';
@@ -1565,6 +1566,14 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (browserPageUrl(drama, session.detail.episodes).isNotEmpty)
+              Transform.translate(
+                offset: const Offset(-8, 0),
+                child: BrowserOpenIcon(
+                  url: browserPageUrl(drama, session.detail.episodes),
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -1655,6 +1664,8 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
                 style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
               ),
             ),
+            if (!_selecting && browserPageUrl(drama, episodes).isNotEmpty)
+              BrowserOpenIcon(url: browserPageUrl(drama, episodes)),
             if (_canDownload && !_selecting)
               IconButton(
                 onPressed: () => _select(true),
