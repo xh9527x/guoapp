@@ -907,6 +907,7 @@ void main() {
         detail: dramaDetail(_show, count: 2),
         player: player,
         index: 0,
+        phone: true,
       );
       addTearDown(() async {
         session.dispose();

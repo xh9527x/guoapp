@@ -38,6 +38,7 @@ Future<(PlaybackHandle, FakePlayer)> _createHandle(
   required String id,
   List<int> episodeNumbers = const [1, 2, 3],
   int index = 0,
+  bool phone = true,
 }) async {
   final player = FakePlayer();
   final show = drama(id, title: id, episodes: episodeNumbers.length);
@@ -52,6 +53,7 @@ Future<(PlaybackHandle, FakePlayer)> _createHandle(
     player: player,
     index: index,
     autoplay: true,
+    phone: phone,
   );
   await pumpEventQueue();
   return (PlaybackHandle.forSession(session), player);
@@ -169,6 +171,62 @@ void main() {
       expect(handle.session.paused, isFalse);
     },
   );
+
+  test('phone resumes on foreground when background playback is off', () async {
+    final store = await openStore();
+    final (handle, player) = await _createHandle(store, id: 'resume');
+    addTearDown(handle.dispose);
+    expect(handle.session.paused, isFalse);
+    expect(player.state.playing, isTrue);
+
+    handle.session.setForeground(false);
+    await pumpEventQueue();
+    expect(handle.session.paused, isTrue);
+    expect(player.state.playing, isFalse);
+
+    handle.session.setForeground(true);
+    await pumpEventQueue();
+    expect(handle.session.paused, isFalse);
+    expect(player.state.playing, isTrue);
+  });
+
+  test('phone does not resume after manual pause', () async {
+    final store = await openStore();
+    final (handle, player) = await _createHandle(store, id: 'manual');
+    addTearDown(handle.dispose);
+
+    handle.session.setPlaying(false);
+    await pumpEventQueue();
+    handle.session.setForeground(false);
+    handle.session.setForeground(true);
+    await pumpEventQueue();
+    expect(handle.session.paused, isTrue);
+    expect(player.state.playing, isFalse);
+  });
+
+  test('non-phone ignores background playback and does not resume', () async {
+    final store = await openStore();
+    await store.setPlaybackPreferences(
+      store.playbackPreferences.copyWith(backgroundPlayback: true),
+    );
+    final (handle, player) = await _createHandle(
+      store,
+      id: 'desktop',
+      phone: false,
+    );
+    addTearDown(handle.dispose);
+    expect(handle.session.backgroundPlayback, isFalse);
+
+    handle.session.setForeground(false);
+    await pumpEventQueue();
+    expect(handle.session.paused, isTrue);
+    expect(player.state.playing, isFalse);
+
+    handle.session.setForeground(true);
+    await pumpEventQueue();
+    expect(handle.session.paused, isTrue);
+    expect(player.state.playing, isFalse);
+  });
 
   test(
     'syncEnvironment stops docked playback on lock or television mode',

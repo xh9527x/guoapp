@@ -105,6 +105,7 @@ class PlaybackSession extends ChangeNotifier {
     required int index,
     double position = 0,
     bool autoplay = true,
+    this.phone = false,
     this.captureSessionId,
   }) : _engaged = autoplay,
        _index = index,
@@ -414,6 +415,8 @@ class PlaybackSession extends ChangeNotifier {
   DramaDetail detail;
   // 抓包会话 id：详情页生成，随 resolve 调用透传给核心。
   final String? captureSessionId;
+  // 后台播放开关只手机端：PC/电视端不显示、偏好不生效。
+  final bool phone;
   Player _player;
   Player? _standby;
   final Player Function()? _nativeFallback;
@@ -461,6 +464,7 @@ class PlaybackSession extends ChangeNotifier {
   bool _visible = true;
   bool _docked = false;
   bool _playIntent = true;
+  bool _resumeOnForeground = false;
   bool _pendingError = false;
   bool _boosting = false;
   bool _boostLocked = false;
@@ -698,6 +702,7 @@ class PlaybackSession extends ChangeNotifier {
       _dropStandby();
       _dropQueuedNext();
       _playIntent = false;
+      _resumeOnForeground = false;
       endBoost();
       unawaited(player.pause());
       _notify();
@@ -730,7 +735,8 @@ class PlaybackSession extends ChangeNotifier {
     _syncMedia();
   }
 
-  bool get _backgroundPlayback => store.playbackPreferences.backgroundPlayback;
+  bool get _backgroundPlayback =>
+      phone && store.playbackPreferences.backgroundPlayback;
 
   bool get _videoHidden =>
       Platform.isIOS && (_docked || !_visible && _backgroundPlayback);
@@ -793,6 +799,8 @@ class PlaybackSession extends ChangeNotifier {
   void pause() => _pause();
 
   void _pause() {
+    // 通知/媒体键暂停也要清切回恢复标记，哪怕已因切后台暂停。
+    _resumeOnForeground = false;
     if (!_usable || !_playIntent) return;
     if (ready && player.state.playing) {
       togglePlayback();
@@ -1166,6 +1174,7 @@ class PlaybackSession extends ChangeNotifier {
 
   void _stop() {
     _playIntent = false;
+    _resumeOnForeground = false;
     _syncHealthTimer();
     endBoost();
     unawaited(player.pause());
@@ -2074,6 +2083,7 @@ class PlaybackSession extends ChangeNotifier {
   void setPlaying(bool playing) => _setPlaying(playing);
 
   void _setPlaying(bool playing, {bool toggle = false}) {
+    if (!playing) _resumeOnForeground = false;
     if (!_usable) return;
     if (!ready) {
       if (!toggle && _loading && _error == null && _playIntent != playing) {
@@ -2519,7 +2529,7 @@ class PlaybackSession extends ChangeNotifier {
   }
 
   Future<void> setBackgroundPlayback(bool value) async {
-    if (value == _backgroundPlayback) return;
+    if (!phone || value == _backgroundPlayback) return;
     await _savePreferences(_preferences.copyWith(backgroundPlayback: value));
     _notify();
   }
@@ -2548,6 +2558,8 @@ class PlaybackSession extends ChangeNotifier {
     _sync();
     if (!foreground) {
       endBoost();
+      // 手机端开关关：记住切后台前在播，切回自动恢复；手动暂停过不恢复。
+      _resumeOnForeground = phone && _playIntent;
       _playIntent = false;
       _pausedSince = DateTime.now();
       _cancelResumeWatchdog();
@@ -2562,6 +2574,16 @@ class PlaybackSession extends ChangeNotifier {
       _syncHealthTimer();
       _holdNetworkSpeed();
       if (_pendingError) _queueRecovery('foreground_pending_error');
+      if (_resumeOnForeground) {
+        _resumeOnForeground = false;
+        _diary('[Play] 回到前台，自动恢复播放');
+        if (ready || _loading) {
+          _setPlaying(true);
+        } else {
+          _playIntent = true;
+          _notify();
+        }
+      }
     }
   }
 

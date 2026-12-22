@@ -11,7 +11,6 @@ import '../../app_update.dart';
 import '../../core_bridge.dart';
 import '../../download_preferences.dart';
 import '../../local_store.dart';
-import '../../media_controls.dart';
 import '../../mini_edge_snap.dart';
 import '../../models.dart';
 import '../../playback_preferences.dart';
@@ -429,15 +428,13 @@ class SettingsSection extends StatelessWidget {
           ),
         ],
       ),
-      if (MediaControls.backgroundToggleSupported || !television)
+      if (!television)
         SettingsCard(
           children: [
-            if (MediaControls.backgroundToggleSupported)
+            if (Platform.isAndroid || Platform.isIOS)
               SwitchTile(
                 title: tr('后台播放'),
-                subtitle: Platform.isAndroid || Platform.isIOS
-                    ? tr('退回桌面或锁屏后继续播放')
-                    : tr('最小化后继续播放'),
+                subtitle: tr('退回桌面或锁屏后继续播放'),
                 value: preferences.backgroundPlayback,
                 onChanged: (value) => savePreferences(
                   preferences.copyWith(backgroundPlayback: value),

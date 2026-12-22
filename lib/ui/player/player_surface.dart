@@ -8,7 +8,6 @@ import 'package:media_kit/media_kit.dart';
 
 import '../../android_exo_player.dart';
 import '../../app_language.dart';
-import '../../media_controls.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
 import '../../source_account.dart';
@@ -919,8 +918,7 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
     final showSkip = fits(_iconSlot);
     final showMiniWindow = widget.onMiniWindow != null && fits(_iconSlot);
     final showSleep = fits(_iconSlot);
-    final showBackground =
-        MediaControls.backgroundToggleSupported && fits(_iconSlot);
+    final showBackground = _session.phone && fits(_iconSlot);
     final showCast = castSupported && fits(_iconSlot);
     return Row(
       children: [

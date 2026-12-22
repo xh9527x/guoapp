@@ -100,6 +100,7 @@ class PlaybackHandle {
       index: index,
       position: position,
       autoplay: autoplay,
+      phone: (Platform.isAndroid || Platform.isIOS) && !television,
       captureSessionId: captureSessionId,
     );
   }

@@ -1,11 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
-import '../../media_controls.dart';
 import '../../playback_preferences.dart';
 import '../../playback_session.dart';
 import '../app_scope.dart';
@@ -381,17 +379,14 @@ class PlaybackSettingsList extends StatelessWidget {
               ],
             ),
           ],
-          if (MediaControls.backgroundToggleSupported ||
-              !AppScope.of(context).television) ...[
+          if (session.phone || !AppScope.of(context).television) ...[
             if (!session.danmakuSupported) const SizedBox(height: 8),
-            if (MediaControls.backgroundToggleSupported)
+            if (session.phone)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(tr('后台播放')),
                 subtitle: Text(
-                  Platform.isAndroid || Platform.isIOS
-                      ? tr('离开应用或锁屏后继续播放')
-                      : tr('最小化后继续播放'),
+                  tr('离开应用或锁屏后继续播放'),
                   style: TextStyle(fontSize: 12, color: label.color),
                 ),
                 value: session.backgroundPlayback,
