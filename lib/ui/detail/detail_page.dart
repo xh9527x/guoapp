@@ -21,6 +21,7 @@ import '../widgets/cover_backdrop.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/browser_open_button.dart';
+import '../widgets/copyable_title.dart';
 import '../widgets/follow_button.dart';
 import '../theme/motion.dart';
 import '../theme/app_theme.dart';
@@ -1286,10 +1287,9 @@ class _DetailPageState extends State<DetailPage> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              drama.title,
+            CopyableTitle(
+              title: drama.title,
               maxLines: 3,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: m.title,
                 fontWeight: FontWeight.w800,

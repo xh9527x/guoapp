@@ -1063,6 +1063,8 @@ const englishTexts = <String, String>{
   '匿名使用统计': 'Anonymous usage stats',
   '仅上报匿名编号、版本与平台': 'Only sends an anonymous ID, version and platform',
   '无法打开浏览器，链接已复制': 'Can\'t open the browser; link copied',
+  '标题已复制': 'Title copied',
+  '点击复制标题': 'Tap to copy title',
   '播放调试日记': 'Playback debug logs',
   '查看并复制运行与播放日志': 'View and copy app and playback logs',
   '抓包': 'Capture',

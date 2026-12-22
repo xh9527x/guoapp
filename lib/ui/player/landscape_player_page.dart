@@ -23,6 +23,7 @@ import 'cast_page.dart';
 import 'danmaku_overlay.dart';
 import 'danmaku_settings.dart';
 import '../widgets/browser_open_button.dart';
+import '../widgets/copyable_title.dart';
 import '../widgets/follow_button.dart';
 import 'episode_grid.dart';
 import 'mini_player.dart';
@@ -1577,8 +1578,8 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  drama.title,
+                child: CopyableTitle(
+                  title: drama.title,
                   style: const TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
