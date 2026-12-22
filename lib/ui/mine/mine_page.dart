@@ -14,6 +14,8 @@ import '../downloads/downloads_page.dart';
 import '../history/history_page.dart';
 import '../modules/modules_page.dart';
 import '../shell/app_shell.dart';
+import '../settings/capture_view.dart';
+import '../settings/diary_view.dart';
 import '../settings/settings_page.dart';
 import '../widgets/drama_tile.dart';
 import '../widgets/focus_ring.dart';
@@ -73,6 +75,25 @@ class MinePage extends StatelessWidget {
 
   void _openSettings(BuildContext context) => openSettings(context, store);
 
+  void _openManualInstall(BuildContext context) =>
+      openPage<void>(context, (_) => ModulesPage(store: store, initialTab: 1));
+
+  void _openCapture(BuildContext context) => openPage<void>(
+    context,
+    (_) => Scaffold(
+      appBar: AppBar(title: Text(tr('抓包'))),
+      body: const CaptureView(),
+    ),
+  );
+
+  void _openLogs(BuildContext context) => openPage<void>(
+    context,
+    (_) => Scaffold(
+      appBar: AppBar(title: Text(tr('播放调试日记'))),
+      body: const DiaryView(),
+    ),
+  );
+
   Widget _entries(BuildContext context) => GroupCard(
     children: [
       if (store.canDownload)
@@ -87,10 +108,26 @@ class MinePage extends StatelessWidget {
           title: tr('模块'),
           onTap: () => _openModules(context),
         ),
+      if (store.profile.admin)
+        SettingsTile(
+          icon: Icons.file_upload_outlined,
+          title: tr('手动'),
+          onTap: () => _openManualInstall(context),
+        ),
       SettingsTile(
         icon: Icons.settings_outlined,
         title: tr('设置'),
         onTap: () => _openSettings(context),
+      ),
+      SettingsTile(
+        icon: Icons.lan_outlined,
+        title: tr('抓包'),
+        onTap: () => _openCapture(context),
+      ),
+      SettingsTile(
+        icon: Icons.article_outlined,
+        title: tr('日志'),
+        onTap: () => _openLogs(context),
       ),
     ],
   );

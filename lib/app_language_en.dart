@@ -614,6 +614,8 @@ const englishTexts = <String, String>{
   '在线仓库': 'Online repository',
   '内置': 'Built-in',
   '手动安装': 'Manual install',
+  '手动': 'Manual',
+  '日志': 'Logs',
   '更多': 'More',
   '收起': 'Less',
   '{0} 已安装': '{0} installed',

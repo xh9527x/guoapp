@@ -26,8 +26,9 @@ import '../widgets/group_card.dart';
 import '../widgets/notice_bar.dart';
 
 class ModulesPage extends StatefulWidget {
-  const ModulesPage({super.key, required this.store});
+  const ModulesPage({super.key, required this.store, this.initialTab = 0});
   final LocalStore store;
+  final int initialTab;
 
   @override
   State<ModulesPage> createState() => _ModulesPageState();
@@ -68,8 +69,11 @@ List<String> get _tabLabels => [tr('已安装'), tr('手动安装'), tr('在线�
 
 class _ModulesPageState extends State<ModulesPage>
     with SingleTickerProviderStateMixin {
-  late final _tabs = TabController(length: _tabLabels.length, vsync: this)
-    ..addListener(_tabChanged);
+  late final _tabs = TabController(
+    length: _tabLabels.length,
+    initialIndex: widget.initialTab.clamp(0, _tabLabels.length - 1),
+    vsync: this,
+  )..addListener(_tabChanged);
   List<SourceModule>? _modules;
   List<String>? _moving;
   String? _error;
@@ -805,9 +809,7 @@ class _ModulesPageState extends State<ModulesPage>
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected
-                        ? colors.primary
-                        : colors.onSurfaceVariant,
+                    color: selected ? colors.primary : colors.onSurfaceVariant,
                   ),
                 ),
               ),
