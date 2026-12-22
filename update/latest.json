@@ -2,23 +2,23 @@
   "notes": "",
   "packages": {
     "android-arm64": {
-      "cipher": "XMvhkt4FG+pRox9wLjCr1pcio4T6FpK9U75BHX+IKj5iOyNScDdSUfPh6K+xi0eGpCqXQHso0m0WDZO0YfhNYFnO2k6X1c0afvTvOY6jIapJqEXnshO5lvNYCNpbAzhcoFhVO8Wzm1PJgm4TUUNLN5w6tdQav6y3bf2DLKo9XEtFeFVLuqnCcugqO6lz",
-      "expiresAt": "2026-12-24T02:43:17Z",
-      "md5": "19d305c2f0ee167de1797e3499f06976",
-      "size": 44186811
+      "cipher": "7b3/JWEL85habi2wWMlMVkM1yV1iRFzr8//F1UrDf9u19HkDqrMWM8o2QGJx9/py3DNyn8Yxegh+r0ua4Cy8ojFNK1HSziLdQ2+GfrZXNUgfkaGw4RD2wfmuBDIJKrTMGq8AV6eoY2WXm0cu/vqwj+A8Ne86TLocjXCDQTUtc8cBdUP3ouKANYCj6oxT",
+      "expiresAt": "2026-12-24T07:00:44Z",
+      "md5": "321416521578d9f3d891c360b6a1462b",
+      "size": 44188247
     },
     "windows-setup": {
-      "cipher": "817CK5hB6OLeZOfY6UNm/+rLFE4hDh8MeIrKT/R1GK2DLAGVxi3Cpg7tbThzZjkMwPJWkfpSTgapx1YuaemheqnpjCKF5Z4Np3VmhahW7+BUfwFz3sGJfl9soP+Y166gzc2I8CCeKBI3MnKY50Z46Be3JAnKsUcOl0C7vGC6wj9bCUP8nS744f1zubs3r+M=",
-      "expiresAt": "2026-12-24T02:43:17Z",
-      "md5": "fc1bea1a75bf6df8f709110baa5d1b0a",
-      "size": 65601862
+      "cipher": "3m15MzIF3ciEa+/nK4vQ2fpG2WcsJwKV5tq/FG/osGwmknVzNXo5wO6b+Z3kaP9+ecCtAbpfo2Gf5yhdLqUEMxAHTz6wcDDtFALl6CJoXLuvdTtrRuJxcfhOj5FMYb0swSBduuQjT6IqIL7P6ASWyEnFpumueXgADWPZmnWi4KCBUm96LtgQodYLTFrst8U0",
+      "expiresAt": "2026-12-24T07:00:44Z",
+      "md5": "cb863f70cac7bff7a96317427238f76e",
+      "size": 65597366
     },
     "windows-zip": {
-      "cipher": "53EcqJZZJR1/ErRf+wQW0cFPE4GcDIAxUU5X+ubvw57GfWL6S4ZgKBpFVFD2aTrVtjewtA03VgGJ7Lp83LvpOX2BBpDnQQJHPkk58LRpS1sWolwKZ+lXZvXfasVUMeS3ibTMR5K+H0HBqnCcHi+4QrAtgECcglmrvfxcudV30GHbTXuumDloWLU=",
-      "expiresAt": "2026-12-24T02:43:17Z",
-      "md5": "1f2199d66eb45eee1ded60f76bf1b5f9",
-      "size": 93261196
+      "cipher": "D1VQAhobo+AcdkkUjeGMopAmzQYfGbarP3B6/TTwOxhMG+cCoIrlkRkW26kb46BOl/E5fkf+Oj4TJjFZmkBMp9RELaIt5GpPYeCtUci01uJv+v3nIK9qqqDp0e8A3al3pRBmOq+TnKWJAz/7UOK+7g9lyH8eRXWOBELZfk4orWfUUvG6C8m2ZPA=",
+      "expiresAt": "2026-12-24T07:00:44Z",
+      "md5": "821bfb1c51f172e9775a5a45214fa3a2",
+      "size": 93256523
     }
   },
-  "version": "2.0.7+129.20261222-1029"
+  "version": "2.0.7+130.20261222-1418"
 }
