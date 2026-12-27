@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
 import '../../capture_service.dart';
+import '../../diary_service.dart';
 import '../app_scope.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/status_view.dart';
@@ -170,31 +171,81 @@ class _CaptureViewState extends State<CaptureView> {
       if (accepted != true || !mounted) return;
     }
     setState(() => _busy = true);
+    // 进度弹窗：导出各阶段可见，界面永不假死（2026-12-27 真机卡死）。
+    final stage = ValueNotifier<String>(tr('正在读取记录…'));
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          content: Row(
+            spacing: 16,
+            children: [
+              const CircularProgressIndicator(),
+              Expanded(
+                child: ValueListenableBuilder<String>(
+                  valueListenable: stage,
+                  builder: (_, text, _) => Text(text),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
     try {
+      DiaryService.add('[Capture] 导出开始 ${metas.length} 条');
       final repository = AppScope.of(context).repository;
       final full = <CaptureRecord>[];
       for (final meta in metas) {
         full.add(await repository.captureRecord(meta.id));
+        stage.value = tr('正在读取记录 {0}/{1}…', [full.length, metas.length]);
       }
-      final bytes = buildCaptureZip(full, mask: _settings.mask);
+      DiaryService.add('[Capture] 记录读取完成，开始打包');
+      stage.value = tr('正在打包…');
+      final bytes = await buildCaptureZipAsync(full, mask: _settings.mask)
+          .timeout(
+            const Duration(seconds: 90),
+            onTimeout: () => throw TimeoutException(tr('打包超时，已取消导出')),
+          );
+      DiaryService.add('[Capture] 打包完成 ${bytes.length} 字节，调保存界面');
+      stage.value = tr('请选择保存位置…');
       final stamp = DateTime.now()
           .toIso8601String()
           .substring(0, 19)
           .replaceAll(':', '-');
-      final saved = await FilePicker.saveFile(
-        fileName: 'guoapp-capture-$stamp.zip',
-        bytes: bytes,
-        mimeType: 'application/zip',
-      );
+      Uri? saved;
+      try {
+        saved =
+            await FilePicker.saveFile(
+              fileName: 'guoapp-capture-$stamp.zip',
+              bytes: bytes,
+              mimeType: 'application/zip',
+            ).timeout(
+              const Duration(minutes: 5),
+              onTimeout: () => throw TimeoutException(tr('保存界面长时间未响应，已取消导出')),
+            );
+      } on PlatformException catch (error) {
+        if (error.code == 'explorer_not_found') {
+          throw StateError(tr('当前设备没有系统文件管理器，无法选择或保存文件'));
+        }
+        rethrow;
+      }
+      DiaryService.add('[Capture] 导出结束 saved=${saved != null}');
       if (saved != null) {
         _snack(
           tr('已导出 {0} 条{1}', [full.length, _settings.mask ? tr('（脱敏）') : '']),
         );
       }
     } catch (error) {
+      DiaryService.add('[Capture] 导出失败：$error');
       _snack(error.toString());
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        setState(() => _busy = false);
+      }
+      stage.dispose();
     }
   }
 

@@ -491,7 +491,8 @@ const englishTexts = <String, String>{
   '内置站源': 'Bundled sources',
   '{0} 已更新至 {1}': '{0} updated to {1}',
   '{0} 更新包下载失败': 'Could not download the update for {0}',
-  '{0} 更新包校验失败，已保留原版本': 'Could not verify the update for {0}. The previous version was kept',
+  '{0} 更新包校验失败，已保留原版本':
+      'Could not verify the update for {0}. The previous version was kept',
   '{0} 模块安装失败，请查看诊断日志': 'Could not install {0}. See the diagnostic log',
   '{0} 暂无兼容的云更新版本': 'No compatible cloud update for {0}',
   '当前构建未配置站源云更新': 'Cloud updates for sources are not configured in this build',
@@ -1208,6 +1209,12 @@ const englishTexts = <String, String>{
       'Masking is off: this package contains full cookies, tokens and signed URLs. Only send it to people you trust.',
   '完整导出': 'Export full',
   '已导出 {0} 条{1}': 'Exported {0} records{1}',
+  '正在读取记录…': 'Reading records…',
+  '正在读取记录 {0}/{1}…': 'Reading records {0}/{1}…',
+  '正在打包…': 'Packing…',
+  '请选择保存位置…': 'Choose where to save…',
+  '打包超时，已取消导出': 'Packing timed out; export cancelled',
+  '保存界面长时间未响应，已取消导出': 'Save dialog did not respond; export cancelled',
   '（脱敏）': ' (masked)',
   '清空抓包记录？': 'Clear captures?',
   '全部记录和响应体一起删掉，删了找不回来。还没导出的先导出。':
@@ -1620,7 +1627,8 @@ const englishTexts = <String, String>{
   '备份顶栏设置无效': 'Invalid top bar settings in backup',
   '展开': 'Expand',
   '收起': 'Collapse',
-  '无法读取已安装模块，备份里的模块未安装：{0}': 'Could not read installed modules; modules in backup not installed: {0}',
+  '无法读取已安装模块，备份里的模块未安装：{0}':
+      'Could not read installed modules; modules in backup not installed: {0}',
   '列数：{0} 列': 'Columns: {0}',
   '列数：自动': 'Columns: Auto',
   '列数': 'Columns',

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 // 抓包（2026-12-21 替换播放链追踪）：核心记录模块请求/响应全文，这里是
@@ -202,7 +203,8 @@ class CaptureMask {
     caseSensitive: false,
   );
   static final _ip = RegExp(r'\b(?:\d{1,3}\.){3}\d{1,3}\b');
-  static final _pair = RegExp(r'([A-Za-z0-9_\-\[\].]+)=([^&\s;"<>]+)');
+  // 名长上限 64：无上限时压缩 HTML 里的长串会让敏感名正则二次扫描。
+  static final _pair = RegExp(r'([A-Za-z0-9_\-\[\].]{1,64})=([^&\s;"<>]+)');
   // 正文里的 cookie 上下文：Cookie:/Set-Cookie: 头行、document.cookie 赋值。
   // 这类上下文里所有 pair 的值都是 cookie 值，通用名（theme/lang/ac…）
   // 也要打码，不能只靠敏感名匹配。
@@ -215,7 +217,8 @@ class CaptureMask {
     caseSensitive: false,
   );
 
-  static bool sensitiveName(String name) => _sensitiveName.hasMatch(name);
+  static bool sensitiveName(String name) =>
+      name.length <= 64 && _sensitiveName.hasMatch(name);
 
   static String maybeText(String text, bool mask) =>
       mask ? maskText(text) : text;
@@ -351,6 +354,13 @@ String formatCaptureBytes(int bytes) {
 
 // 导出 zip：index.json + bodies/<id>.txt（每条响应体独立文件，拿到当夹具）。
 // 手写 store（不压缩）zip，避免新增依赖；响应体多为文本，体积可控。
+// 打包+脱敏移出界面线程：12 条 2.6MB 在 UI 线程同步跑会整机假死
+// （2026-12-27 真机）。记录是纯数据，可跨 isolate 传。
+Future<Uint8List> buildCaptureZipAsync(
+  List<CaptureRecord> records, {
+  required bool mask,
+}) => Isolate.run(() => buildCaptureZip(records, mask: mask));
+
 Uint8List buildCaptureZip(List<CaptureRecord> records, {required bool mask}) {
   final files = <(String, List<int>)>[];
   final index = <Map<String, dynamic>>[];

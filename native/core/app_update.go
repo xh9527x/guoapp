@@ -29,7 +29,7 @@ var nativeUpdateServer = ""
 // UPDATE_KEY CI secret; it never lives in the repository.
 var nativeUpdateKey = ""
 
-const nativeUpdateManifestURL = "https://raw.githubusercontent.com/xh9527x/guoapp/mod-v3/update/latest.json"
+const nativeUpdateManifestURL = "https://raw.githubusercontent.com/xh9527x/guoapp/mod-v4/update/latest.json"
 
 var nativeProjectURL = ""
 
