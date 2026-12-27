@@ -51,6 +51,7 @@ void main() {
 
   test('the update check covers every unfinished follow', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final repository = FakeRepository();
     final ongoing = drama('a');
     final finished = Drama(
@@ -84,6 +85,7 @@ void main() {
 
   test('new released season notifies finished follow after baseline', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final repository = FakeRepository();
     var now = DateTime(2026, 11, 1);
     final season1 = Drama(
@@ -161,6 +163,7 @@ void main() {
 
   test('already released seasons at first check stay silent as baseline', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final repository = FakeRepository();
     final season1 = drama('s1', title: '系列剧1');
     final season2 = drama('s2', title: '系列剧2', episodes: 60);
@@ -181,6 +184,7 @@ void main() {
 
   test('markUpdatesRead clears unread season badges and persists across restart', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final season1 = drama('s1', title: '系列剧1');
     final season2 = drama('s2', title: '系列剧2', episodes: 60);
     await store.toggleFavorite(season1);
@@ -419,6 +423,7 @@ void main() {
 
   test('observeFollowSeasons baseline propagates to sibling followed seasons without unread badge', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final s1 = drama('s1', title: '系列 第一季', episodes: 60);
     final s2 = drama('s2', title: '系列 第二季', episodes: 50);
     final s3 = drama('s3', title: '系列 第三季', episodes: 40);
@@ -450,6 +455,7 @@ void main() {
 
   test('FollowUpdater backfills legacy follows missing seriesCatalog and deduplicates same-series requests', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final repository = FakeRepository();
     var now = DateTime(2026, 11, 10, 12);
     final s1 = Drama(
@@ -507,6 +513,7 @@ void main() {
 
   test('markUpdatesReadBatch clears updates across all followed seasons in one call', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final s1 = drama('s1', episodes: 60);
     final s2 = drama('s2', episodes: 50);
     await store.toggleFavorite(s1);
@@ -525,6 +532,7 @@ void main() {
 
   test('known multi-season series deduplicates before limit and syncs sibling seasonsCheckedAt', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final repository = FakeRepository();
     var now = DateTime(2026, 12, 1, 12);
     final s1 = Drama(
@@ -597,6 +605,7 @@ void main() {
 
   test('split series falls back to checking previously deduplicated sibling', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final repository = FakeRepository();
     final s1 = Drama(
       id: 'hongguo:s1',
@@ -647,6 +656,7 @@ void main() {
 
   test('season check failure backs off by recheck instead of multi-day seasonRecheck', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final repository = FakeRepository()..seasonFailure = '网络超时';
     var now = DateTime(2026, 12, 1, 12);
     final s1 = Drama(
@@ -691,6 +701,7 @@ void main() {
 
   test('manual refresh bypasses cooldown and limit, uses force, and filters by source', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final repository = FakeRepository();
     var now = DateTime(2026, 12, 1, 12);
     final s1 = Drama(
@@ -764,6 +775,7 @@ void main() {
 
   test('manual refresh interrupts background run and cancellation keeps completed updates', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final d1 = Drama(
       id: 'hongguo:d1',
       source: 'hongguo',
@@ -834,8 +846,29 @@ void main() {
     expect(store.following(d1.id)?.updateBadge, '第2季已上线');
   });
 
+
+  test('follow auto update defaults off and manual refresh still works', () async {
+    final store = await openStore();
+    expect(store.followAutoUpdate, isFalse);
+    final repository = FakeRepository();
+    final item = drama('gate');
+    await store.toggleFavorite(item);
+    repository.details[item.id] = dramaDetail(
+      Drama(id: item.id, source: 'hongguo', title: item.title, episodes: 90),
+    );
+    final updater = FollowUpdater(repository, store);
+    addTearDown(updater.dispose);
+    updater.start();
+    await updater.run();
+    expect(repository.detailRequests, 0);
+    final result = await updater.refresh();
+    expect(result.checked, greaterThanOrEqualTo(1));
+    expect(repository.detailRequests, greaterThanOrEqualTo(1));
+  });
+
   test('newly followed unseeded drama triggers automatic baseline seeding when started', () async {
     final store = await openStore();
+    await store.setFollowAutoUpdate(true);
     final repository = _ManagedFollowRepository();
     final updater = FollowUpdater(
       repository,

@@ -21,8 +21,12 @@ type nativeResourceSettings struct {
 	DownloadConcurrency int    `json:"downloadConcurrency"`
 	DownloadBySource    bool   `json:"downloadBySource"`
 	FilterHLSAds        bool   `json:"filterHlsAds"`
-	Warning             string `json:"warning,omitempty"`
-	SystemProxyStatus   string `json:"systemProxyStatus,omitempty"`
+	CacheAutoClean      bool   `json:"cacheAutoClean"`
+	CacheLimitMB        int    `json:"cacheLimitMB"`
+	// CatalogConcurrencyMigrated marks the one-time stock 3 -> 1 migration.
+	CatalogConcurrencyMigrated bool   `json:"catalogConcurrencyMigrated,omitempty"`
+	Warning                    string `json:"warning,omitempty"`
+	SystemProxyStatus          string `json:"systemProxyStatus,omitempty"`
 
 	SourceProxies map[string]nativeSourceProxy `json:"sourceProxies,omitempty"`
 }
@@ -35,9 +39,11 @@ type nativeSourceProxy struct {
 func defaultResourceSettings() nativeResourceSettings {
 	return nativeResourceSettings{
 		ProxyMode:           "auto",
-		CatalogConcurrency:  3,
+		CatalogConcurrency:  1,
 		DownloadConcurrency: 2,
 		FilterHLSAds:        true,
+		CacheAutoClean:      true,
+		CacheLimitMB:        320,
 	}
 }
 
@@ -45,6 +51,9 @@ func (settings nativeResourceSettings) validate() error {
 	if settings.CatalogConcurrency < 1 || settings.CatalogConcurrency > 6 ||
 		settings.DownloadConcurrency < 1 || settings.DownloadConcurrency > 6 {
 		return errors.New("并发应为 1 至 6")
+	}
+	if settings.CacheLimitMB < 50 || settings.CacheLimitMB > 2048 {
+		return errors.New("缓存上限应为 50 至 2048 MB")
 	}
 	if err := validateProxy(settings.ProxyMode, settings.ProxyURL); err != nil {
 		return err
@@ -149,6 +158,10 @@ func (engine *nativeEngine) loadResourceSettings() {
 		stored := defaultResourceSettings()
 		if info.Mode().IsRegular() && info.Size() <= 1<<20 {
 			if data, readErr := os.ReadFile(file); readErr == nil && json.Unmarshal(data, &stored) == nil && stored.validate() == nil {
+				if !stored.CatalogConcurrencyMigrated && stored.CatalogConcurrency == 3 {
+					stored.CatalogConcurrency = 1
+				}
+				stored.CatalogConcurrencyMigrated = true
 				settings = stored
 			} else {
 				settings.Warning = "网络与下载设置无法读取，已使用默认值，请重新保存设置"
@@ -199,6 +212,9 @@ func (engine *nativeEngine) applyResourceSettings(settings nativeResourceSetting
 	limiter.notifyLocked()
 	limiter.mu.Unlock()
 	engine.downloader.disableHLSAdFilter.Store(!settings.FilterHLSAds)
+	if engine.covers != nil {
+		engine.covers.setCacheLimit(settings.CacheAutoClean, settings.CacheLimitMB)
+	}
 	if engine.downloads != nil {
 		engine.downloads.mu.Lock()
 		engine.downloads.concurrency = settings.DownloadConcurrency
@@ -216,6 +232,7 @@ func (engine *nativeEngine) saveResourceSettings(settings nativeResourceSettings
 	}
 	settings.Warning = ""
 	settings.SystemProxyStatus = ""
+	settings.CatalogConcurrencyMigrated = true
 	if err := settings.validate(); err != nil {
 		return nativeResourceSettings{}, err
 	}

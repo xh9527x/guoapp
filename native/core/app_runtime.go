@@ -322,6 +322,7 @@ func newNativeEngine(directory, cache, downloads string) (*nativeEngine, error) 
 	d.loadModules()
 	engine.loadResourceSettings()
 	engine.covers = newNativeCoverCache(cache, d)
+	engine.covers.setCacheLimit(engine.settings.CacheAutoClean, engine.settings.CacheLimitMB)
 	var initGroup sync.WaitGroup
 	initGroup.Add(3)
 	go func() {

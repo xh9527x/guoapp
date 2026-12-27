@@ -245,6 +245,7 @@ void main() {
     await store.toggleFavorite(adultDrama);
     await store.toggleFavorite(normalDrama);
     await store.setIncognitoBrowse('adult');
+    await store.setFollowAutoUpdate(true);
 
     final repository = _TrackingRepository();
     final updater = FollowUpdater(repository, store);

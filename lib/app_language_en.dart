@@ -1164,6 +1164,14 @@ const englishTexts = <String, String>{
   '目录并发数': 'Catalog concurrency',
   '同时请求站源目录与更新的连接数': 'Concurrent requests for source catalogs and updates',
   '启动时检查更新': 'Check updates on launch',
+  '自动检查追剧更新': 'Auto-check follow updates',
+  '关闭后追剧仅作收藏，不自动检查更新；手动刷新仍可用':
+      'When off, follows act as favorites only; manual refresh still works',
+  '缓存自动清理': 'Auto-clean cache',
+  '缓存达到上限时自动清理最久未用的封面':
+      'Remove least-recently-used covers when the cache reaches the limit',
+  '缓存上限': 'Cache limit',
+  '缓存总量达到此数值后自动清理': 'Auto-clean when total cache reaches this size',
   '匿名使用统计': 'Anonymous usage stats',
   '仅上报匿名编号、版本与平台': 'Only sends an anonymous ID, version and platform',
   '无法打开浏览器，链接已复制': 'Can\'t open the browser; link copied',

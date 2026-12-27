@@ -78,6 +78,13 @@ Map<String, String> get _sourceProxyModes => {
   ..._proxyModes,
 };
 const _counts = {1: '1', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6'};
+const _cacheLimits = {
+  100: '100 MB',
+  200: '200 MB',
+  320: '320 MB',
+  500: '500 MB',
+  1024: '1 GB',
+};
 Map<AndroidPlayerEngine, String> get _androidEngines => {
   AndroidPlayerEngine.exoplayer: tr('ExoPlayer（默认）'),
   AndroidPlayerEngine.mpv: tr('mpv（兼容）'),
@@ -934,6 +941,34 @@ class SettingsSection extends StatelessWidget {
       _BackupCard(store: store),
       if (desktop) SettingsGroupHeader(tr('缓存与数据')),
       DataCard(store: store),
+      SettingsCard(
+        children: [
+          ?_editorError(),
+          SwitchTile(
+            title: tr('缓存自动清理'),
+            subtitle: tr('缓存达到上限时自动清理最久未用的封面'),
+            value: editor.settings?.cacheAutoClean ?? true,
+            onChanged: editor.settings != null && !editor.saving
+                ? (value) => _saveResource(
+                    context,
+                    editor.settings!.copyWith(cacheAutoClean: value),
+                  )
+                : null,
+          ),
+          ValueTile<int>(
+            title: tr('缓存上限'),
+            subtitle: tr('缓存总量达到此数值后自动清理'),
+            options: _cacheLimits,
+            value: editor.settings?.cacheLimitMB,
+            onChanged: editor.settings != null && !editor.saving
+                ? (value) => _saveResource(
+                    context,
+                    editor.settings!.copyWith(cacheLimitMB: value),
+                  )
+                : null,
+          ),
+        ],
+      ),
     ];
   }
 
@@ -1109,6 +1144,13 @@ class SettingsSection extends StatelessWidget {
             value: store.checkUpdates,
             onChanged: (value) =>
                 saveSetting(context, () => store.setCheckUpdates(value)),
+          ),
+          SwitchTile(
+            title: tr('自动检查追剧更新'),
+            subtitle: tr('关闭后追剧仅作收藏，不自动检查更新；手动刷新仍可用'),
+            value: store.followAutoUpdate,
+            onChanged: (value) =>
+                saveSetting(context, () => store.setFollowAutoUpdate(value)),
           ),
           SwitchTile(
             title: tr('匿名使用统计'),

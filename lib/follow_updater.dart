@@ -74,6 +74,7 @@ class FollowUpdater extends ChangeNotifier {
   int _manualCompleted = 0;
   int _manualTotal = 0;
   bool _disposed = false;
+  bool _autoEnabled = false;
 
   bool get supportsRefresh => repository.supportsSourceManagement;
   bool get manualRefreshing => _manualRunning;
@@ -84,21 +85,38 @@ class FollowUpdater extends ChangeNotifier {
       !_disposed && !store.locked && _epoch == store.profileEpoch;
 
   void start() {
-    if (_timer != null || !repository.supportsSourceManagement || !_valid) {
+    if (_listening || !repository.supportsSourceManagement || !_valid) {
       return;
     }
     final favorites = _seenFavorites = store.favorites;
     _seenFavoriteIds = {for (final drama in favorites) drama.id};
     store.addListener(_onStoreChanged);
     _listening = true;
+    _autoEnabled = store.followAutoUpdate;
+    if (_autoEnabled) _schedule();
+  }
+
+  void _schedule() {
+    _timer?.cancel();
     _timer = Timer(startDelay, () {
       _timer = Timer.periodic(interval, (_) => _tick());
       _tick();
     });
   }
 
+  void _stopAuto() {
+    _timer?.cancel();
+    _timer = null;
+    _pendingTrigger?.cancel();
+    _pendingTrigger = null;
+    _cancelBackground = true;
+  }
+
   void trigger({Duration delay = Duration.zero}) {
-    if (!repository.supportsSourceManagement || !_valid || _manualRunning) {
+    if (!store.followAutoUpdate ||
+        !repository.supportsSourceManagement ||
+        !_valid ||
+        _manualRunning) {
       return;
     }
     if (delay <= Duration.zero) {
@@ -122,6 +140,16 @@ class FollowUpdater extends ChangeNotifier {
 
   void _onStoreChanged() {
     if (!_valid) return;
+    final enabled = store.followAutoUpdate;
+    if (enabled != _autoEnabled) {
+      _autoEnabled = enabled;
+      if (enabled) {
+        _cancelBackground = false;
+        _schedule();
+      } else {
+        _stopAuto();
+      }
+    }
     final current = store.favorites;
     if (identical(current, _seenFavorites)) return;
     _seenFavorites = current;
@@ -140,7 +168,7 @@ class FollowUpdater extends ChangeNotifier {
   }
 
   void _tick() {
-    if (_manualRunning || !_valid) return;
+    if (!store.followAutoUpdate || _manualRunning || !_valid) return;
     unawaited(run().catchError((Object _) {}));
   }
 
@@ -424,7 +452,9 @@ class FollowUpdater extends ChangeNotifier {
 
   Future<void> run() {
     if (_backgroundTask != null) return _backgroundTask!;
-    if (_manualRunning || !_valid) return Future.value();
+    if (!store.followAutoUpdate || _manualRunning || !_valid) {
+      return Future.value();
+    }
     _cancelBackground = false;
     final task = _runBackground();
     _backgroundTask = task;

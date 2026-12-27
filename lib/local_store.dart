@@ -60,6 +60,7 @@ const _backupFlagDefaults = {
   'blurCoversButton': true,
   'blurAllCovers': true,
   'checkUpdates': false,
+  'followAutoUpdate': false,
   'exportAfterDownload': false,
   'deleteAfterAutoExport': false,
   'deleteAfterManualExport': false,
@@ -891,6 +892,7 @@ class LocalStore extends ChangeNotifier {
   };
   bool get blurAllCovers => _backupFlag('blurAllCovers');
   bool get checkUpdates => _backupFlag('checkUpdates');
+  bool get followAutoUpdate => _backupFlag('followAutoUpdate');
   bool get autoExport => _backupFlag('exportAfterDownload');
   bool get deleteAfterAutoExport => _backupFlag('deleteAfterAutoExport');
   bool get deleteAfterManualExport => _backupFlag('deleteAfterManualExport');
@@ -1275,6 +1277,8 @@ class LocalStore extends ChangeNotifier {
       : Future.value();
   Future<void> setBlurAllCovers(bool value) => _setting('blurAllCovers', value);
   Future<void> setCheckUpdates(bool value) => _setting('checkUpdates', value);
+  Future<void> setFollowAutoUpdate(bool value) =>
+      _setting('followAutoUpdate', value);
   Future<void> setAutoExport(bool value) =>
       _setting('exportAfterDownload', value);
   Future<void> setDeleteAfterAutoExport(bool value) =>

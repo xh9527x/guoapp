@@ -70,6 +70,21 @@ type nativeCoverCache struct {
 	repairs       map[string]*nativeCoverRepair
 	size          int64
 	limit         int64
+	autoClean     bool
+}
+
+// setCacheLimit applies the cache auto-clean setting. limitMB is the total
+// cache budget; catalog (32MB) and rankings (8MB) reserves are subtracted so
+// covers get the remainder. Disabled auto-clean skips pruning entirely.
+func (cache *nativeCoverCache) setCacheLimit(autoClean bool, limitMB int) {
+	limit := int64(limitMB-40) << 20
+	if limit < 16<<20 {
+		limit = 16 << 20
+	}
+	cache.mu.Lock()
+	cache.autoClean = autoClean
+	cache.limit = limit
+	cache.mu.Unlock()
 }
 
 func (cache *nativeCoverCache) coverPath(key string, heic bool) string {
@@ -84,7 +99,7 @@ func newNativeCoverCache(directory string, downloader *Downloader) *nativeCoverC
 		directory: filepath.Join(directory, "covers-v1"), downloader: downloader,
 		entries: map[string]nativeCoverEntry{}, pending: map[string]*nativeCoverCall{},
 		memory: map[string]nativeMemoryCover{}, memoryPending: map[string]*nativeMemoryCoverCall{},
-		slots: make(chan struct{}, 8), limit: nativeCoverCacheBytes,
+		slots: make(chan struct{}, 8), limit: nativeCoverCacheBytes, autoClean: true,
 		repairSlots: make(chan struct{}, 2), repairs: map[string]*nativeCoverRepair{},
 	}
 }
@@ -1051,6 +1066,9 @@ func nativeIsCoverImage(data []byte) bool {
 }
 
 func (cache *nativeCoverCache) collectPruneLocked(keep string) []string {
+	if !cache.autoClean {
+		return nil
+	}
 	if cache.size <= cache.limit && len(cache.entries) <= nativeCoverCacheEntries {
 		return nil
 	}
