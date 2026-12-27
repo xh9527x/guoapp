@@ -148,7 +148,6 @@ Future<bool?> _confirm(
     content: Text(message),
     actions: [
       FocusRing(
-        radius: 20,
         child: TextButton(
           autofocus: true,
           onPressed: () => Navigator.pop(context, false),
@@ -156,7 +155,6 @@ Future<bool?> _confirm(
         ),
       ),
       FocusRing(
-        radius: 20,
         child: FilledButton(
           onPressed: () => Navigator.pop(context, true),
           child: Text(action),

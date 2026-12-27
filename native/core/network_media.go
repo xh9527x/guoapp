@@ -71,7 +71,7 @@ func (d *Downloader) doMediaRequestWithClient(request *http.Request, client *htt
 	return nil, errors.New("播放凭证刷新失败")
 }
 
-func (d *Downloader) fetchMediaPlaylist(ctx context.Context, address, referer string) (playlist, finalURL string, err error) {
+func (d *Downloader) fetchMediaPlaylist(ctx context.Context, address, referer, rule string) (playlist, finalURL string, err error) {
 	// 抓包：fetchPlaylist 全量（清单全文）。finishProviderMedia 拉清单也走这里，
 	// 同会话内一并留档。
 	started := time.Now()
@@ -91,6 +91,9 @@ func (d *Downloader) fetchMediaPlaylist(ctx context.Context, address, referer st
 		}
 		d.captureFromContext(ctx, record)
 	}()
+	if rule != "" && !pngChunkRule.MatchString(rule) {
+		return "", "", errMediaTransform
+	}
 	if !IsProviderHTTPMediaURL(address) {
 		return "", "", errors.New("播放列表地址无效")
 	}
@@ -108,14 +111,20 @@ func (d *Downloader) fetchMediaPlaylist(ctx context.Context, address, referer st
 	record.Status = response.StatusCode
 	record.ResponseHeaders = captureHeaders(response.Header)
 	record.ContentType = response.Header.Get("Content-Type")
-	body, err := io.ReadAll(io.LimitReader(response.Body, (4<<20)+1))
-	if err != nil || len(body) > 4<<20 {
+	body, err := readMediaBody(response.Body, response.ContentLength, 4<<20)
+	if err != nil {
 		record.ResponseBody = string(body)
 		return "", "", errors.New("播放列表过大或读取失败")
 	}
 	if response.StatusCode != http.StatusOK || catalogResponseBlockReason(response, body) != "" {
 		record.ResponseBody = string(body)
 		return "", "", d.catalogResponseError(request, response, body)
+	}
+	if rule != "" {
+		body, err = decodeHLS(ctx, body, rule, true, hlsPlaylistLimit)
+		if err != nil {
+			return "", "", err
+		}
 	}
 	text := strings.TrimSpace(strings.TrimPrefix(string(body), "\ufeff"))
 	if !strings.HasPrefix(text, "#EXTM3U") {

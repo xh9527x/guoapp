@@ -103,9 +103,10 @@ type jsTextResponse struct {
 }
 
 type jsPlaylistRequest struct {
-	URL         string         `json:"url"`
-	Referer     string         `json:"referer"`
-	Credentials *jsCredentials `json:"credentials"`
+	MediaTransform MediaTransform `json:"mediaTransform"`
+	URL            string         `json:"url"`
+	Referer        string         `json:"referer"`
+	Credentials    *jsCredentials `json:"credentials"`
 }
 
 type jsPlaylist struct {
@@ -137,19 +138,20 @@ type jsCredentials struct {
 }
 
 type jsMedia struct {
-	Credentials *jsCredentials `json:"credentials"`
-	URL         string         `json:"url"`
-	Referer     string         `json:"referer"`
-	Playlist    string         `json:"playlist"`
-	HLSKey      []byte         `json:"hlsKey"`
-	CENCKey     []byte         `json:"cencKey"`
-	Quality     int            `json:"quality"`
-	DurationMS  int64          `json:"durationMs"`
-	Variants    []jsMedia      `json:"variants"`
+	MediaTransform MediaTransform `json:"mediaTransform"`
+	Credentials    *jsCredentials `json:"credentials"`
+	URL            string         `json:"url"`
+	Referer        string         `json:"referer"`
+	Playlist       string         `json:"playlist"`
+	HLSKey         []byte         `json:"hlsKey"`
+	CENCKey        []byte         `json:"cencKey"`
+	Quality        int            `json:"quality"`
+	DurationMS     int64          `json:"durationMs"`
+	Variants       []jsMedia      `json:"variants"`
 }
 
 func (media jsMedia) providerMedia() ProviderMedia {
-	converted := ProviderMedia{URL: media.URL, Referer: media.Referer, Playlist: media.Playlist, Quality: media.Quality,
+	converted := ProviderMedia{MediaTransform: media.MediaTransform, URL: media.URL, Referer: media.Referer, Playlist: media.Playlist, Quality: media.Quality,
 		HLSKey: media.HLSKey, CENCKey: media.CENCKey, Duration: time.Duration(media.DurationMS) * time.Millisecond}
 	if credentials := media.Credentials; credentials != nil {
 		converted.Credentials = &MediaCredentials{Cookie: credentials.Cookie, Origin: credentials.Origin,
@@ -165,7 +167,7 @@ func (media jsMedia) providerMedia() ProviderMedia {
 }
 
 func moduleMedia(media ProviderMedia) jsMedia {
-	converted := jsMedia{URL: media.URL, Referer: media.Referer, Playlist: media.Playlist, Quality: media.Quality,
+	converted := jsMedia{MediaTransform: media.MediaTransform, URL: media.URL, Referer: media.Referer, Playlist: media.Playlist, Quality: media.Quality,
 		HLSKey: media.HLSKey, CENCKey: media.CENCKey, DurationMS: media.Duration.Milliseconds()}
 	if credentials := media.Credentials; credentials != nil {
 		converted.Credentials = &jsCredentials{Cookie: credentials.Cookie, Origin: credentials.Origin,
@@ -273,7 +275,11 @@ func (p *jsProvider) ResolveMedia(ctx context.Context, task Task) (ProviderMedia
 	if err := p.call(ctx, "resolveMedia", &media, task); err != nil {
 		return ProviderMedia{}, err
 	}
-	return media.providerMedia(), nil
+	result := media.providerMedia()
+	if err := result.validateTransforms(); err != nil {
+		return ProviderMedia{}, err
+	}
+	return result, nil
 }
 
 func (p *jsProvider) call(ctx context.Context, function string, result any, arguments ...any) error {
@@ -707,7 +713,10 @@ func (p *jsProvider) redirectValidator() func(*http.Request, []*http.Request) er
 
 func (p *jsProvider) fetchPlaylist(ctx context.Context, request jsPlaylistRequest) (jsPlaylist, error) {
 	media := jsMedia{Credentials: request.Credentials}.providerMedia()
-	playlist, address, err := p.host.FetchPlaylist(ctx, request.URL, request.Referer, media.Credentials)
+	if err := request.MediaTransform.validate(); err != nil {
+		return jsPlaylist{}, err
+	}
+	playlist, address, err := p.host.FetchPlaylist(ctx, request.URL, request.Referer, media.Credentials, request.MediaTransform)
 	return jsPlaylist{Playlist: playlist, URL: address, DurationMS: M3u8Duration(playlist).Milliseconds()}, err
 }
 
@@ -736,8 +745,24 @@ func (p *jsProvider) fetchText(ctx context.Context, request jsTextRequest) (jsTe
 	if usePublicOnly {
 		reqCtx = withPublicNetworkOnly(reqCtx)
 	}
-	response, err := p.host.FetchText(reqCtx, TextRequest{URL: request.URL, Referer: request.Referer, UserAgent: request.UserAgent,
-		Cookie: request.Cookie, NoCache: request.NoCache, Body: moduleBody(request.Body), Mirrors: mirrors})
+	started := time.Now()
+	textRequest := TextRequest{URL: request.URL, Referer: request.Referer, UserAgent: request.UserAgent,
+		Cookie: request.Cookie, NoCache: request.NoCache, Body: moduleBody(request.Body), Mirrors: mirrors}
+	response, err := p.host.FetchText(reqCtx, textRequest)
+	if moduleTracer.Load() != nil {
+		method := "GET"
+		if textRequest.Body != nil {
+			method = "POST"
+		}
+		header := map[string]string{}
+		for name, value := range map[string]string{"Referer": request.Referer, "User-Agent": request.UserAgent, "Cookie": request.Cookie} {
+			if value != "" {
+				header[name] = value
+			}
+		}
+		traceModuleExchange(ModuleExchange{Module: p.module.manifest.ID, Method: method, URL: request.URL, Header: header,
+			Body: textRequest.Body, FinalURL: response.URL, ResponseBody: []byte(response.Body), Elapsed: time.Since(started), Err: err})
+	}
 	if err == nil && discoverySource {
 		p.recordDiscoveredURL("", response.URL)
 		if response.Body != "" {
@@ -760,6 +785,7 @@ func (p *jsProvider) fetch(ctx context.Context, request jsFetchRequest, body []b
 	}
 	noRedirect := request.NoRedirect && p.module.manifest.API >= 2
 	discoverySource := p.isDiscoverySource(request.URL)
+	started := time.Now()
 	response, err := p.host.Fetch(ctx, HTTPRequest{
 		Label: p.module.manifest.Name, Method: request.Method, URL: request.URL, Header: request.Headers,
 		Body: body, Timeout: time.Duration(request.TimeoutMS) * time.Millisecond, Limit: request.Limit,
@@ -767,6 +793,11 @@ func (p *jsProvider) fetch(ctx context.Context, request jsFetchRequest, body []b
 		AcceptJSONStatus: request.AcceptStatus, Ticket: request.Ticket, Direct: request.Direct,
 		PublicNetworkOnly: dynamic, ValidateRedirect: p.redirectValidator(),
 	})
+	if moduleTracer.Load() != nil {
+		traceModuleExchange(ModuleExchange{Module: p.module.manifest.ID, Method: request.Method, URL: request.URL, Header: request.Headers,
+			Body: body, Status: response.Status, FinalURL: response.URL, ResponseHeader: response.Header, ResponseBody: response.Body,
+			Elapsed: time.Since(started), Err: err})
+	}
 	if discoverySource {
 		p.recordDiscoveredResponse(request.URL, response, request.Binary)
 	}

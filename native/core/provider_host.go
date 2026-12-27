@@ -130,7 +130,7 @@ type Host interface {
 	PreferredSite(source string) string
 	RememberSite(source, site string)
 	FetchText(ctx context.Context, request TextRequest) (TextResponse, error)
-	FetchPlaylist(ctx context.Context, address, referer string, credentials *MediaCredentials) (playlist, finalURL string, err error)
+	FetchPlaylist(ctx context.Context, address, referer string, credentials *MediaCredentials, transform MediaTransform) (playlist, finalURL string, err error)
 	LoadState(name string) ([]byte, error)
 	SaveState(name string, data []byte) error
 	PrepareWebMedia(ctx context.Context, media ProviderMedia, sourceName string) (ProviderMedia, error)
@@ -171,11 +171,11 @@ func (d *Downloader) FinishMedia(ctx context.Context, media ProviderMedia, sourc
 	return d.finishProviderMedia(ctx, media, source)
 }
 
-func (d *Downloader) FetchPlaylist(ctx context.Context, address, referer string, credentials *MediaCredentials) (string, string, error) {
+func (d *Downloader) FetchPlaylist(ctx context.Context, address, referer string, credentials *MediaCredentials, transform MediaTransform) (string, string, error) {
 	if credentials != nil {
 		ctx = providerMediaContext(ctx, credentials)
 	}
-	return d.fetchMediaPlaylist(ctx, address, referer)
+	return d.fetchMediaPlaylist(ctx, address, referer, transform.Playlist)
 }
 
 // Fetch 是 host.fetch 的落点，抓包在这里记全量：完整 URL/请求头/请求体/

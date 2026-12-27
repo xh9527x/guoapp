@@ -40,6 +40,8 @@ class ExploreFeed extends ChangeNotifier {
   String? _resumeTab;
   int _resumeRevision = -1;
   WatchEntry? _resumeEntry;
+  List<Drama>? _featuredSource;
+  List<Drama> _featuredTail = const [];
   bool _disposed = false;
 
   Listenable get structure => _structure;
@@ -123,7 +125,12 @@ class ExploreFeed extends ChangeNotifier {
 
   List<Drama> itemsIn(CatalogCategory tab) {
     final items = _feeds[tab.id]?.items ?? const <Drama>[];
-    return featuredIn(tab) == null ? items : items.skip(1).toList();
+    if (featuredIn(tab) == null) return items;
+    if (!identical(_featuredSource, items)) {
+      _featuredSource = items;
+      _featuredTail = items.sublist(1);
+    }
+    return _featuredTail;
   }
 
   void select(String id) {
@@ -176,7 +183,6 @@ class ExploreFeed extends ChangeNotifier {
   }
 
   void _select(CatalogCategory tab) {
-    if (recommending) unawaited(repository.cancelRecommendations());
     _tab = tab;
     final kept = _feeds[tab.id];
     final feed = _feed = kept ?? _create(tab);
@@ -191,6 +197,7 @@ class ExploreFeed extends ChangeNotifier {
         .where((board) => rankingTab(board).id == tab.id)
         .firstOrNull;
     final ranks = _rankings[tab.id] = <String, int>{};
+    final lane = 'explore-${_feeds.length}';
     final feed = _feeds[tab.id] = tab.id == recommendTab.id
         ? DramaFeed(
             cumulative: true,
@@ -205,20 +212,12 @@ class ExploreFeed extends ChangeNotifier {
         : DramaFeed(
             cached: () => catalog.cached(tab),
             load: (page, force) => _saved(
-              catalog.fetch(tab, page: page, lane: _lane(tab), force: force),
+              catalog.fetch(tab, page: page, lane: lane, force: force),
             ),
           );
     unawaited(feed.reload());
     feed.addListener(() => _feedChanged(feed));
     return feed;
-  }
-
-  String _lane(CatalogCategory tab) {
-    if (tab.id == _tab.id) return '';
-    final tabs = this.tabs;
-    final index = tabs.indexWhere((item) => item.id == tab.id);
-    final current = tabs.indexWhere((item) => item.id == _tab.id);
-    return index < current ? 'behind' : 'ahead';
   }
 
   void _feedChanged(DramaFeed changed) {
@@ -293,6 +292,8 @@ class ExploreFeed extends ChangeNotifier {
   }
 
   void _dropFeeds() {
+    _featuredSource = null;
+    _featuredTail = const [];
     for (final feed in _feeds.values) {
       feed.dispose();
     }

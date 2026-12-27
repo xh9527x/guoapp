@@ -21,10 +21,17 @@ AppUpdate? _lastManualUpdate;
 enum _UpdateChoice { mute, skip, dismiss, download }
 
 void startBackgroundStartupTasks(BuildContext context, LocalStore store) {
+  final repository = AppScope.of(context).repository;
+  repository.bundledUpdates.start();
   if (_backgroundStarted) return;
   _backgroundStarted = true;
-  final repository = AppScope.of(context).repository;
-  unawaited(repository.updateBundledModules().catchError((_) => false));
+  if (store.shareUsage) {
+    unawaited(
+      currentAppVersion()
+          .then((current) => repository.reportUsage(current))
+          .catchError((_) {}),
+    );
+  }
 }
 
 Future<void> runStartupChecks(
@@ -89,11 +96,12 @@ Future<void> checkUpdateManually(BuildContext context) async {
   } catch (failure) {
     messenger.showSnackBar(
       SnackBar(
-        content: Text(
-          failure is AppFailure
-              ? tr('检查更新失败：{0}', [failure])
-              : tr('检查更新失败，请稍后再试'),
-        ),
+        content: Text(switch (failure) {
+          AppFailure() when failure.rawMessage.startsWith('检查更新失败：') =>
+            failure.message,
+          AppFailure() => tr('检查更新失败：{0}', [failure]),
+          _ => tr('检查更新失败，请稍后再试'),
+        }),
       ),
     );
     return;
@@ -142,14 +150,12 @@ Future<_UpdateChoice?> _askUpdate(
           (_UpdateChoice.dismiss, tr('忽略')),
         ])
           FocusRing(
-            radius: 20,
             child: TextButton(
               onPressed: () => Navigator.pop(dialogContext, choice),
               child: Text(label),
             ),
           ),
         FocusRing(
-          radius: 20,
           child: FilledButton(
             autofocus: true,
             onPressed: () =>

@@ -19,8 +19,10 @@ Future<String?> applyModuleInstall(
   SourceModule module, {
   bool enable = true,
   bool preserveInstalledAt = false,
+  bool bundled = false,
 }) async {
   final id = await repository.installModule(module.token);
+  if (bundled) repository.bundledUpdates.afterInstall();
   try {
     // 恢复批量重装保留备份里的原始安装时间，不覆盖成恢复时刻；
     // 无记录的老模块仍记当前时间。手动安装/升级照常刷新。
@@ -83,6 +85,7 @@ Future<({int succeeded, int failed, String message})> installIndexedModules(
         ),
         enable: enable,
         preserveInstalledAt: preserveInstalledAt,
+        bundled: entry.bundled,
       );
       succeeded++;
       if (warning != null) notices.add(warning);
@@ -328,7 +331,6 @@ class BatchInstallDialog extends StatelessWidget {
       ),
       actions: [
         FocusRing(
-          radius: 20,
           child: TextButton(
             autofocus: true,
             onPressed: () => Navigator.pop(context, false),
@@ -336,7 +338,6 @@ class BatchInstallDialog extends StatelessWidget {
           ),
         ),
         FocusRing(
-          radius: 20,
           child: FilledButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text(tr('全部安装')),

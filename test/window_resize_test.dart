@@ -3,8 +3,8 @@ import 'package:duanju_app/core_bridge.dart';
 import 'package:duanju_app/models.dart';
 import 'package:duanju_app/ui/app.dart';
 import 'package:duanju_app/ui/app_scope.dart';
+import 'package:duanju_app/ui/explore/resume_strip.dart';
 import 'package:duanju_app/ui/terms_page.dart';
-import 'package:duanju_app/ui/widgets/cover_backdrop.dart';
 import 'package:duanju_app/ui/widgets/drama_tile.dart';
 import 'package:duanju_app/ui/widgets/label_fit.dart';
 import 'package:duanju_app/window_frame.dart';
@@ -120,7 +120,7 @@ void main() {
   );
 
   testWidgets(
-    'resizing window keeps offstage tabs, grid tiles, and backdrop from rebuilding',
+    'resizing window keeps offstage tabs, grid tiles, and resume strip from rebuilding',
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
     (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
@@ -141,33 +141,42 @@ void main() {
         await store.saveWatch(watching(d, episode: 5), quiet: true);
       }
 
-      await tester.pumpWidget(
-        DuanjuApp(repository: repository, store: store),
-      );
+      await tester.pumpWidget(DuanjuApp(repository: repository, store: store));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      for (final name in ['follow', 'history', 'mine', 'explore']) {
+      for (final name in ['follow', 'history', 'categories', 'explore']) {
         await tester.tap(find.byKey(ValueKey('nav-$name')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
       }
+      await tester.pump();
+      expect(find.byType(DramaTile), findsWidgets);
+      expect(find.byType(DesktopResumeStrip), findsOneWidget);
+      expect(find.byType(ProgressPoster, skipOffstage: false), findsWidgets);
 
-      var tileBuilds = 0;
-      var backdropBuilds = 0;
+      final firstTile = tester.element(find.byType(DramaTile).first);
       // 缩放时新进视口/缓存区的 tile 是首次构建，不算重建（封面比例
       // 改版后格子变矮，缩放中会有新行进缓存区）；只统计缩放前已存在的
-      // tile 元素被重建。
-      final builtTileElements = <Element>{
-        ...find.byType(DramaTile, skipOffstage: false).evaluate(),
-        ...find.byType(ProgressPoster, skipOffstage: false).evaluate(),
-      };
+      // DramaTile/ProgressPoster 元素被重建。
+      final mountedTiles = find
+          .byType(DramaTile, skipOffstage: false)
+          .evaluate()
+          .toSet();
+      final mountedPosters = find
+          .byType(ProgressPoster, skipOffstage: false)
+          .evaluate()
+          .toSet();
+      var tileRebuilds = 0;
+      var resumeBuilds = 0;
       final previous = debugOnRebuildDirtyWidget;
       debugOnRebuildDirtyWidget = (element, _) {
-        if (element.widget is DramaTile || element.widget is ProgressPoster) {
-          if (builtTileElements.contains(element)) tileBuilds++;
-        } else if (element.widget is CoverBackdrop) {
-          backdropBuilds++;
+        if (element.widget is ProgressPoster &&
+                !mountedPosters.add(element) ||
+            element.widget is DramaTile && !mountedTiles.add(element)) {
+          tileRebuilds++;
+        } else if (element.widget is DesktopResumeStrip) {
+          resumeBuilds++;
         }
       };
       addTearDown(() => debugOnRebuildDirtyWidget = previous);
@@ -178,8 +187,9 @@ void main() {
       }
       debugOnRebuildDirtyWidget = previous;
 
-      expect(tileBuilds, 0);
-      expect(backdropBuilds, 0);
+      expect(tester.element(find.byType(DramaTile).first), same(firstTile));
+      expect(tileRebuilds, 0);
+      expect(resumeBuilds, 0);
 
       // Switching back to a previously frozen tab immediately lays out to the new width.
       await tester.tap(find.byKey(const ValueKey('nav-follow')));

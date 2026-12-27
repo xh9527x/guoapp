@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
 import '../../local_store.dart';
-import '../../page_animation.dart';
 import '../../source_sort.dart';
 import '../app_scope.dart';
-import '../shell/page_transition.dart';
 import '../widgets/choice_panel.dart';
 import '../widgets/focus_ring.dart';
 import '../theme/motion.dart';
@@ -34,8 +32,7 @@ Future<String?> showSourcePicker(
         context: context,
         useRootNavigator: true,
         sheetAnimationStyle:
-            Motion.reduced(context) ||
-                PageAnimationScope.of(context) == PageAnimation.none
+            Motion.reduced(context)
             ? AnimationStyle.noAnimation
             : const AnimationStyle(
                 duration: Motion.long,

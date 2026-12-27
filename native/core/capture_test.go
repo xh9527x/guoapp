@@ -184,7 +184,7 @@ func TestCaptureHostFetchTextPlaylist(t *testing.T) {
 	if _, err := downloader.FetchText(ctx, TextRequest{URL: server.URL + "/page", Referer: server.URL + "/", Cookie: "a=b"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := downloader.FetchPlaylist(ctx, server.URL+"/list.m3u8", server.URL+"/page", nil); err != nil {
+	if _, _, err := downloader.FetchPlaylist(ctx, server.URL+"/list.m3u8", server.URL+"/page", nil, MediaTransform{}); err != nil {
 		t.Fatal(err)
 	}
 

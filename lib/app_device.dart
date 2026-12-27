@@ -17,6 +17,41 @@ class AppDevice {
   final String version;
   final bool usesCompatibleRendering;
   static const channel = MethodChannel('duanju/device');
+  static final windowsDisableAnimations = ValueNotifier(false);
+  static int _animationRevision = 0;
+
+  static Future<void> syncLanguage() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await channel.invokeMethod<void>('setAppLanguage', {
+        'language': appLocale.languageCode,
+      });
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  static void updateWindowsAnimations(bool disabled) {
+    _animationRevision++;
+    windowsDisableAnimations.value = disabled;
+  }
+
+  static Future<void> refreshWindowsAnimations() async {
+    final revision = ++_animationRevision;
+    try {
+      final disabled = await channel.invokeMethod<bool>('getDisableAnimations');
+      if (disabled != null && revision == _animationRevision) {
+        windowsDisableAnimations.value = disabled;
+      }
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    }
+  }
+
   static var _televisionMode = false;
   static var _phoneMode = false;
   static var _orientation = PlayerOrientation.auto;

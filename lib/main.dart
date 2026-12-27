@@ -23,6 +23,7 @@ import 'tray_icon.dart';
 import 'ui/app.dart';
 import 'ui/player/playback_handle.dart';
 import 'ui/theme/app_theme.dart';
+import 'webdav_sync.dart';
 import 'window_frame.dart';
 import 'window_on_top.dart';
 import 'windows_data_migration.dart';
@@ -33,7 +34,10 @@ Future<void> main() async {
   if (Platform.isMacOS || Platform.isLinux) {
     AppLifecycleListener(
       onExitRequested: () async {
-        await PlaybackSession.disposeForAppExit();
+        await Future.wait([
+          WebDavSyncController.prepareForExit(),
+          PlaybackSession.disposeForAppExit(),
+        ]);
         return AppExitResponse.exit;
       },
     );
@@ -48,6 +52,9 @@ Future<void> main() async {
     enablePortableData();
     if (portableDataPath == null) await migrateWindowsData();
     await windowManager.ensureInitialized();
+    try {
+      await setDesktopMinimumSize(desktopMinimumSize);
+    } catch (_) {}
     await rememberWindowFrame(rememberMaximized: true);
   }
   if (Platform.isMacOS || Platform.isLinux) {
@@ -72,7 +79,10 @@ Future<void> main() async {
   if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
     await restoreWindowOnTop();
     if (Platform.isWindows || Platform.isMacOS) await restoreBossKey();
-    if (Platform.isWindows) await restoreMiniEdgeSnap();
+    if (Platform.isWindows) {
+      await AppDevice.refreshWindowsAnimations();
+      await restoreMiniEdgeSnap();
+    }
   }
   if (!Platform.isAndroid) {
     ensureMediaKitInitialized();
@@ -105,7 +115,10 @@ class _LinuxExitGuard with WindowListener {
     if (_closing || closeToTrayEnabled.value) return;
     _closing = true;
     try {
-      await PlaybackSession.disposeForAppExit();
+      await Future.wait([
+        WebDavSyncController.prepareForExit(),
+        PlaybackSession.disposeForAppExit(),
+      ]);
     } finally {
       windowManager.removeListener(this);
       await windowManager.destroy();
@@ -145,6 +158,7 @@ class _AppBootstrapState extends State<AppBootstrap>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     DiaryService.add('[App] 生命周期：${state.name}');
     if (state == AppLifecycleState.resumed) {
+      if (Platform.isWindows) unawaited(AppDevice.refreshWindowsAnimations());
       if (Platform.isAndroid) {
         unawaited(_refreshDevice());
       }
@@ -213,12 +227,28 @@ class _AppBootstrapState extends State<AppBootstrap>
   }
 
   @override
-  Widget build(BuildContext context) => DuanjuApp(
-    repository: repository,
-    store: store,
-    bootstrapError: error?.toString(),
-    onRetry: _initialize,
-    television: device.television,
-    version: device.version,
-  );
+  Widget build(BuildContext context) {
+    final app = DuanjuApp(
+      repository: repository,
+      store: store,
+      bootstrapError: error?.toString(),
+      onRetry: _initialize,
+      television: device.television,
+      version: device.version,
+    );
+    if (!Platform.isWindows) return app;
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppDevice.windowsDisableAnimations,
+      child: app,
+      builder: (context, disabled, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            disableAnimations: media.disableAnimations || disabled,
+          ),
+          child: child!,
+        );
+      },
+    );
+  }
 }
