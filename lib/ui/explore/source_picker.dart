@@ -31,8 +31,7 @@ Future<String?> showSourcePicker(
       return showModalBottomSheet<String>(
         context: context,
         useRootNavigator: true,
-        sheetAnimationStyle:
-            Motion.reduced(context)
+        sheetAnimationStyle: Motion.reduced(context)
             ? AnimationStyle.noAnimation
             : const AnimationStyle(
                 duration: Motion.long,
@@ -54,6 +53,94 @@ Future<String?> showSourcePicker(
       );
     case FormFactor.television:
       return Future.value(null);
+  }
+}
+
+/// 排序菜单（自定义/名称/日期/类型 + 正逆向），面板与桌面切换页共用。
+class SourceSortMenu extends StatelessWidget {
+  const SourceSortMenu({
+    super.key,
+    required this.sort,
+    required this.descending,
+    required this.onChanged,
+  });
+
+  final SourceSort sort;
+  final bool descending;
+  final void Function(SourceSort sort, bool descending) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return PopupMenuButton<String>(
+      tooltip: tr('排序'),
+      onSelected: (value) {
+        if (value == 'direction') {
+          onChanged(sort, !descending);
+        } else {
+          onChanged(SourceSort.values.byName(value), descending);
+        }
+      },
+      itemBuilder: (context) => [
+        for (final item in SourceSort.values)
+          PopupMenuItem(
+            value: item.name,
+            child: Row(
+              children: [
+                Icon(
+                  item == sort ? Icons.check_rounded : null,
+                  size: 18,
+                  color: colors.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(_sortLabel(item)),
+              ],
+            ),
+          ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'direction',
+          child: Row(
+            children: [
+              Icon(
+                descending
+                    ? Icons.arrow_downward_rounded
+                    : Icons.arrow_upward_rounded,
+                size: 18,
+                color: colors.primary,
+              ),
+              const SizedBox(width: 8),
+              Text(tr(descending ? '逆向排序' : '正向排序')),
+            ],
+          ),
+        ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.sort_rounded, size: 18, color: colors.primary),
+            const SizedBox(width: 4),
+            Text(
+              _sortLabel(sort),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: colors.primary,
+              ),
+            ),
+            Icon(
+              descending
+                  ? Icons.arrow_downward_rounded
+                  : Icons.arrow_upward_rounded,
+              size: 14,
+              color: colors.primary,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -85,79 +172,6 @@ class _SourcePickerState extends State<_SourcePicker> {
       _descending = descending;
     });
     widget.store.setSourcePickerSort(sort, descending);
-  }
-
-  Widget _sortMenu(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return PopupMenuButton<String>(
-      tooltip: tr('排序'),
-      onSelected: (value) {
-        if (value == 'direction') {
-          _apply(_sort, !_descending);
-        } else {
-          _apply(SourceSort.values.byName(value), _descending);
-        }
-      },
-      itemBuilder: (context) => [
-        for (final sort in SourceSort.values)
-          PopupMenuItem(
-            value: sort.name,
-            child: Row(
-              children: [
-                Icon(
-                  sort == _sort ? Icons.check_rounded : null,
-                  size: 18,
-                  color: colors.primary,
-                ),
-                const SizedBox(width: 8),
-                Text(_sortLabel(sort)),
-              ],
-            ),
-          ),
-        const PopupMenuDivider(),
-        PopupMenuItem(
-          value: 'direction',
-          child: Row(
-            children: [
-              Icon(
-                _descending
-                    ? Icons.arrow_downward_rounded
-                    : Icons.arrow_upward_rounded,
-                size: 18,
-                color: colors.primary,
-              ),
-              const SizedBox(width: 8),
-              Text(tr(_descending ? '逆向排序' : '正向排序')),
-            ],
-          ),
-        ),
-      ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.sort_rounded, size: 18, color: colors.primary),
-            const SizedBox(width: 4),
-            Text(
-              _sortLabel(_sort),
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: colors.primary,
-              ),
-            ),
-            Icon(
-              _descending
-                  ? Icons.arrow_downward_rounded
-                  : Icons.arrow_upward_rounded,
-              size: 14,
-              color: colors.primary,
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -203,7 +217,7 @@ class _SourcePickerState extends State<_SourcePicker> {
             ],
           ),
         ),
-        _sortMenu(context),
+        SourceSortMenu(sort: _sort, descending: _descending, onChanged: _apply),
         if (form == FormFactor.phone)
           IconButton(
             tooltip: tr('关闭'),

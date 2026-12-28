@@ -1131,6 +1131,12 @@ const englishTexts = <String, String>{
   '贴边自动暂停': 'Pause when tucked away',
   '收起时暂停，展开后继续': 'Pauses when tucked, resumes when expanded',
   '需先开启小窗贴边隐藏': 'Turn on "Hide mini player at edges" first',
+  '窗口与托盘': 'Window & tray',
+  '抓包与播放调试日记': 'Capture and playback debug diary',
+  '托盘 关闭 最小化 窗口 通知区域 后台运行':
+      'tray close minimize window notification area background',
+  '抓包 日志 调试 请求 响应': 'capture log debug request response',
+  '日志 调试 抓包': 'log debug capture',
   '在通知区域显示图标': 'Show icon in notification area',
   '点击关闭按钮': 'Close button action',
   '最小化到托盘后台运行': 'Minimize to tray',

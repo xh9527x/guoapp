@@ -35,16 +35,21 @@ import 'motion/motion_widgets.dart';
 (int, double, double) _gridLayoutFor(
   FormFactor form,
   double width, {
-  int? columns,
+  GridLayout? layout,
 }) => switch (form) {
-  // 列数只在手机端可调；桌面、平板、电视跟上游按宽自适应。
-  FormFactor.phone => (columns ?? 3, 10.0, 22.0),
+  // 手机列数 1-3 可调；桌面发现页可固定 1-8 列（desktopColumns，
+  // 0=按宽自适应）；平板、电视跟上游按宽自适应。无 layout 的桌面
+  // 网格（追剧/历史/搜索等）保持自适应不变。
+  FormFactor.phone => (layout?.columns ?? 3, 10.0, 22.0),
   FormFactor.television => (
     ((width + 20) / 140).floor().clamp(3, 7),
     20.0,
     24.0,
   ),
-  FormFactor.window => desktopGridMetrics(width),
+  FormFactor.window =>
+    (layout?.desktopColumns ?? 0) > 0
+        ? (layout!.desktopColumns, 18.0, 24.0)
+        : desktopGridMetrics(width),
   FormFactor.pad => _padGridMetrics(width),
 };
 
@@ -59,19 +64,11 @@ import 'motion/motion_widgets.dart';
 (int, double, double) _gridLayout(
   BuildContext context,
   double width, {
-  int? columns,
-}) => _gridLayoutFor(
-  AppScope.formFactorOf(context),
-  width,
-  columns: columns,
-);
+  GridLayout? layout,
+}) => _gridLayoutFor(AppScope.formFactorOf(context), width, layout: layout);
 
-double dramaTileWidth(
-  BuildContext context,
-  double width, {
-  int? columns,
-}) {
-  final (count, spacing, _) = _gridLayout(context, width, columns: columns);
+double dramaTileWidth(BuildContext context, double width) {
+  final (count, spacing, _) = _gridLayout(context, width);
   return (width - (count - 1) * spacing) / count;
 }
 
@@ -84,13 +81,9 @@ SliverGridDelegate dramaGridDelegate(
   final (columns, spacing, runSpacing) = _gridLayout(
     context,
     width,
-    columns: layout?.columns,
+    layout: layout,
   );
-  final tile = dramaTileWidth(
-    context,
-    width,
-    columns: layout?.columns,
-  );
+  final tile = (width - (columns - 1) * spacing) / columns;
   return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: columns,
     crossAxisSpacing: spacing,
@@ -163,11 +156,7 @@ class AdaptivePosterGridDelegate extends SliverGridDelegate {
   SliverGridLayout getLayout(SliverConstraints constraints) {
     final width = constraints.crossAxisExtent;
     final (columns, spacing, runSpacing) = dramaTile
-        ? _gridLayoutFor(
-            formFactor,
-            width,
-            columns: layout?.columns,
-          )
+        ? _gridLayoutFor(formFactor, width, layout: layout)
         : _posterGridLayoutFor(formFactor, width);
     columnsRef?.value = columns;
     final usableWidth = math.max(0.0, width - spacing * (columns - 1));
@@ -214,6 +203,8 @@ class AdaptivePosterGridDelegate extends SliverGridDelegate {
       oldDelegate.television != television ||
       oldDelegate.dramaTile != dramaTile ||
       oldDelegate.layout?.columns != layout?.columns ||
+      oldDelegate.layout?.desktopColumns != layout?.desktopColumns ||
+      oldDelegate.layout?.coverFit != layout?.coverFit ||
       oldDelegate.coverAspect != coverAspect;
 }
 
@@ -693,18 +684,14 @@ class _DramaGridSkeletonState extends State<DramaGridSkeleton>
         builder: (context, constraints) {
           final padding = widget.padding;
           final width = constraints.maxWidth - padding.horizontal;
-          final (columns, _, runSpacing) = _gridLayout(
+          final (columns, spacing, runSpacing) = _gridLayout(
             context,
             width,
-            columns: widget.layout?.columns,
+            layout: widget.layout,
           );
           final extent = DramaTile.extentFor(
             context,
-            dramaTileWidth(
-              context,
-              width,
-              columns: widget.layout?.columns,
-            ),
+            (width - (columns - 1) * spacing) / columns,
             coverAspect: widget.coverAspect,
           );
           final rows =

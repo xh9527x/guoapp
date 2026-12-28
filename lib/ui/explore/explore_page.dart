@@ -438,6 +438,18 @@ class ExplorePageState extends State<ExplorePage> {
                 DesktopPageHeader(
                   title: tr('发现'),
                   actions: [
+                    // 桌面列数（自动+1-8）与封面比例（5 档）恢复，
+                    // 按站源记，与手机同一存储；只发现页。
+                    GridColumnsButton(
+                      store: widget.store,
+                      sourceId: source.id,
+                      appearance: BarAppearance.plain,
+                    ),
+                    CoverRatioButton(
+                      store: widget.store,
+                      sourceId: source.id,
+                      appearance: BarAppearance.plain,
+                    ),
                     if (blur != null)
                       Tooltip(
                         message: blur.mode != CoverBlur.off
@@ -472,180 +484,196 @@ class ExplorePageState extends State<ExplorePage> {
                   ],
                 ),
                 Expanded(
-                  child: ListenableBuilder(
-                    listenable: feed,
-                    builder: (context, _) {
-                      final items = feed.items;
-                      final hasResume = resumeEntries.isNotEmpty;
-                      final topGap = DesktopPageHeader.contentGap(
-                        hasFilters: false,
-                      );
-                      final slivers = <Widget>[
-                        SliverToBoxAdapter(
-                          child: _HeroSlot(
-                            key: ValueKey('desktop-resume-${source.id}'),
-                            hasHero: hasResume,
-                            child: FadeSwitcher(
-                              alignment: Alignment.topCenter,
-                              child: hasResume
-                                  ? Column(
-                                      key: const ValueKey('resume-section'),
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        DesktopResumeStrip(
-                                          key: ValueKey(
-                                            'resume-strip-${source.id}',
-                                          ),
-                                          entries: resumeEntries,
-                                          entranceEpoch: _entranceEpoch,
-                                          onPlay: (drama) =>
-                                              _open(drama, autoplay: true),
-                                          onDetail: _open,
-                                        ),
-                                        StaggeredEntrance(
-                                          trigger: _entranceEpoch,
-                                          wave: 1,
-                                          offsetY: 14,
-                                          child: Padding(
-                                            padding: const EdgeInsets.fromLTRB(
-                                              inset,
-                                              22,
-                                              inset,
-                                              13,
+                  child: _withLayout(
+                    source,
+                    (layout, coverAspect) => ListenableBuilder(
+                      listenable: feed,
+                      builder: (context, _) {
+                        final items = feed.items;
+                        final hasResume = resumeEntries.isNotEmpty;
+                        final topGap = DesktopPageHeader.contentGap(
+                          hasFilters: false,
+                        );
+                        final slivers = <Widget>[
+                          SliverToBoxAdapter(
+                            child: _HeroSlot(
+                              key: ValueKey('desktop-resume-${source.id}'),
+                              hasHero: hasResume,
+                              child: FadeSwitcher(
+                                alignment: Alignment.topCenter,
+                                child: hasResume
+                                    ? Column(
+                                        key: const ValueKey('resume-section'),
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          DesktopResumeStrip(
+                                            key: ValueKey(
+                                              'resume-strip-${source.id}',
                                             ),
-                                            child: Semantics(
-                                              header: true,
-                                              child: Text(
-                                                primaryTab.label,
-                                                style: const TextStyle(
-                                                  fontSize: 18,
-                                                  fontWeight: FontWeight.w700,
+                                            entries: resumeEntries,
+                                            entranceEpoch: _entranceEpoch,
+                                            onPlay: (drama) =>
+                                                _open(drama, autoplay: true),
+                                            onDetail: _open,
+                                          ),
+                                          StaggeredEntrance(
+                                            trigger: _entranceEpoch,
+                                            wave: 1,
+                                            offsetY: 14,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                    inset,
+                                                    22,
+                                                    inset,
+                                                    13,
+                                                  ),
+                                              child: Semantics(
+                                                header: true,
+                                                child: Text(
+                                                  primaryTab.label,
+                                                  style: const TextStyle(
+                                                    fontSize: 18,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
                                                 ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    )
-                                  : const SizedBox(
-                                      key: ValueKey('no-resume'),
-                                      width: double.infinity,
-                                    ),
+                                        ],
+                                      )
+                                    : const SizedBox(
+                                        key: ValueKey('no-resume'),
+                                        width: double.infinity,
+                                      ),
+                              ),
                             ),
                           ),
-                        ),
-                        SliverRevealSwitcher(
-                          key: ValueKey('desktop-stage-${source.id}'),
-                          status: items.isEmpty
-                              ? (feed.loading
-                                    ? DramaGridSkeleton(
-                                        key: const ValueKey('loading'),
-                                        padding: EdgeInsets.fromLTRB(
-                                          inset,
-                                          hasResume ? 0 : topGap,
-                                          inset,
-                                          0,
-                                        ),
-                                      )
-                                    : feed.error.isNotEmpty
-                                    ? StatusView(
-                                        key: const ValueKey('error'),
-                                        title: tr('暂时无法加载'),
-                                        message: feed.error,
-                                        icon: Icons.cloud_off_rounded,
-                                        action: tr('重试'),
-                                        onAction: () =>
-                                            feed.reload(force: true),
-                                      )
-                                    : StatusView(
-                                        key: const ValueKey('empty'),
-                                        title: tr('这里还没有剧'),
-                                        icon: Icons.inbox_outlined,
-                                        action: tr('刷新'),
-                                        onAction: () =>
-                                            feed.reload(force: true),
-                                      ))
-                              : null,
-                          gridSliver: items.isEmpty
-                              ? null
-                              : SliverPadding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    inset,
-                                    hasResume ? 0 : topGap,
-                                    inset,
-                                    0,
-                                  ),
-                                  sliver: DramaSliverGrid(
-                                    items: items,
-                                    watchedOf: (drama) =>
-                                        widget.store.watched(drama.id) != null,
-                                    showScore: primaryTab.id != recommendTab.id,
-                                    exploreBlur: true,
-                                    stagger: true,
-                                    entranceEpoch: _entranceEpoch,
-                                    waveOffset: hasResume && _entranceEpoch > 0
-                                        ? 1
-                                        : 0,
-                                    onOpen: _open,
-                                    onMore: (drama) => quickFollow(
-                                      context,
-                                      widget.store,
-                                      drama,
+                          SliverRevealSwitcher(
+                            key: ValueKey('desktop-stage-${source.id}'),
+                            status: items.isEmpty
+                                ? (feed.loading
+                                      ? DramaGridSkeleton(
+                                          key: const ValueKey('loading'),
+                                          padding: EdgeInsets.fromLTRB(
+                                            inset,
+                                            hasResume ? 0 : topGap,
+                                            inset,
+                                            0,
+                                          ),
+                                          layout: layout,
+                                          coverAspect: coverAspect,
+                                        )
+                                      : feed.error.isNotEmpty
+                                      ? StatusView(
+                                          key: const ValueKey('error'),
+                                          title: tr('暂时无法加载'),
+                                          message: feed.error,
+                                          icon: Icons.cloud_off_rounded,
+                                          action: tr('重试'),
+                                          onAction: () =>
+                                              feed.reload(force: true),
+                                        )
+                                      : StatusView(
+                                          key: const ValueKey('empty'),
+                                          title: tr('这里还没有剧'),
+                                          icon: Icons.inbox_outlined,
+                                          action: tr('刷新'),
+                                          onAction: () =>
+                                              feed.reload(force: true),
+                                        ))
+                                : null,
+                            gridSliver: items.isEmpty
+                                ? null
+                                : SliverPadding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      inset,
+                                      hasResume ? 0 : topGap,
+                                      inset,
+                                      0,
+                                    ),
+                                    sliver: DramaSliverGrid(
+                                      items: items,
+                                      watchedOf: (drama) =>
+                                          widget.store.watched(drama.id) !=
+                                          null,
+                                      showScore:
+                                          primaryTab.id != recommendTab.id,
+                                      exploreBlur: true,
+                                      layout: layout,
+                                      coverAspect: coverAspect,
+                                      stagger: true,
+                                      entranceEpoch: _entranceEpoch,
+                                      waveOffset:
+                                          hasResume && _entranceEpoch > 0
+                                          ? 1
+                                          : 0,
+                                      onOpen: _open,
+                                      onMore: (drama) => quickFollow(
+                                        context,
+                                        widget.store,
+                                        drama,
+                                      ),
                                     ),
                                   ),
-                                ),
-                        ),
-                        if (items.isNotEmpty)
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              inset,
-                              8,
-                              inset,
-                              16 + MediaQuery.paddingOf(context).bottom,
-                            ),
-                            sliver: SliverToBoxAdapter(
-                              child: FeedFooter(feed: feed),
-                            ),
-                          ),
-                      ];
-                      return Stack(
-                        children: [
-                          AutoLoadMore(
-                            feed: feed,
-                            child: CustomScrollView(
-                              key: ValueKey('desktop-explore-${source.id}'),
-                              controller: _scroll,
-                              dragStartBehavior: AppScope.dragStartOf(context),
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              slivers: slivers,
-                            ),
                           ),
                           if (items.isNotEmpty)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: 0,
-                              child: IgnorePointer(
-                                child: ExcludeSemantics(
-                                  excluding: !feed.loading,
-                                  child: AnimatedOpacity(
-                                    opacity: feed.loading ? 1 : 0,
-                                    duration: Motion.of(context, Motion.medium),
-                                    curve: Motion.standard,
-                                    child: TickerMode(
-                                      enabled: feed.loading,
-                                      child: const LinearProgressIndicator(
-                                        minHeight: 2,
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                inset,
+                                8,
+                                inset,
+                                16 + MediaQuery.paddingOf(context).bottom,
+                              ),
+                              sliver: SliverToBoxAdapter(
+                                child: FeedFooter(feed: feed),
+                              ),
+                            ),
+                        ];
+                        return Stack(
+                          children: [
+                            AutoLoadMore(
+                              feed: feed,
+                              child: CustomScrollView(
+                                key: ValueKey('desktop-explore-${source.id}'),
+                                controller: _scroll,
+                                dragStartBehavior: AppScope.dragStartOf(
+                                  context,
+                                ),
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                slivers: slivers,
+                              ),
+                            ),
+                            if (items.isNotEmpty)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                top: 0,
+                                child: IgnorePointer(
+                                  child: ExcludeSemantics(
+                                    excluding: !feed.loading,
+                                    child: AnimatedOpacity(
+                                      opacity: feed.loading ? 1 : 0,
+                                      duration: Motion.of(
+                                        context,
+                                        Motion.medium,
+                                      ),
+                                      curve: Motion.standard,
+                                      child: TickerMode(
+                                        enabled: feed.loading,
+                                        child: const LinearProgressIndicator(
+                                          minHeight: 2,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
-                      );
-                    },
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ],
@@ -673,7 +701,7 @@ class ExplorePageState extends State<ExplorePage> {
   }
 
   // 布局设置（列数/封面比例）与封面多数比例变化时重建内容区。
-  // 只作用于手机列表；平板/电视在本页用上游默认网格，桌面走 _buildDesktop。
+  // 作用于手机与桌面发现页；平板/电视在本页用上游默认网格。
   Widget _withLayout(
     SourceSite source,
     Widget Function(GridLayout layout, double coverAspect) build,
@@ -684,7 +712,8 @@ class ExplorePageState extends State<ExplorePage> {
         AppScope.of(context).repository.catalogUpdates.coverAspectChanges,
       ]),
       builder: (context, _) {
-        if (AppScope.formFactorOf(context) != FormFactor.phone) {
+        final form = AppScope.formFactorOf(context);
+        if (form != FormFactor.phone && form != FormFactor.window) {
           return build(const GridLayout(), 2 / 3);
         }
         final layout = widget.store.gridLayoutFor(source.id);

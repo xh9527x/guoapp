@@ -15,10 +15,12 @@ class GridColumnsButton extends StatelessWidget {
     super.key,
     required this.store,
     required this.sourceId,
+    this.appearance = BarAppearance.standard,
   });
 
   final LocalStore store;
   final String sourceId;
+  final BarAppearance appearance;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +33,7 @@ class GridColumnsButton extends StatelessWidget {
         : tr('列数：{0} 列', [layout.columns]);
     return Builder(
       builder: (anchor) => BarButton(
+        appearance: appearance,
         icon: Icons.grid_view_rounded,
         tooltip: tooltip,
         onPressed: () {
@@ -80,16 +83,19 @@ class CoverRatioButton extends StatelessWidget {
     super.key,
     required this.store,
     required this.sourceId,
+    this.appearance = BarAppearance.standard,
   });
 
   final LocalStore store;
   final String sourceId;
+  final BarAppearance appearance;
 
   @override
   Widget build(BuildContext context) {
     final fit = store.gridLayoutFor(sourceId).coverFit;
     return Builder(
       builder: (anchor) => BarButton(
+        appearance: appearance,
         icon: Icons.aspect_ratio_rounded,
         tooltip: tr('封面比例：{0}', [fit.label]),
         onPressed: () => _pickRatio(anchor),

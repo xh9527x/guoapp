@@ -50,6 +50,7 @@ enum SettingsGroup {
   network('网络', Icons.language_rounded),
   data('数据', Icons.storage_rounded),
   users('用户', Icons.manage_accounts_outlined, Icons.manage_accounts_rounded),
+  debug('调试', Icons.bug_report_outlined, Icons.bug_report_rounded),
   about('关于', Icons.info_outline_rounded, Icons.info_rounded);
 
   const SettingsGroup(this._label, this.icon, [this.selectedIcon]);
@@ -58,10 +59,13 @@ enum SettingsGroup {
   final IconData icon;
   final IconData? selectedIcon;
 
-  bool visibleFor({required bool television}) => switch (this) {
-    bindings => desktopPlatform && !television,
-    _ => true,
-  };
+  // debug 只在桌面（window）菜单出现，手机/电视菜单不变。
+  bool visibleFor({required bool television, bool window = false}) =>
+      switch (this) {
+        bindings => desktopPlatform && !television,
+        debug => window && !television,
+        _ => true,
+      };
 }
 
 typedef OpenSubpage = void Function(String title, WidgetBuilder body);
@@ -160,6 +164,7 @@ class SettingsSection extends StatelessWidget {
           SettingsGroup.download => _download(context),
           SettingsGroup.network => _network(context),
           SettingsGroup.data => _data(context),
+          SettingsGroup.debug => _debug(context),
           SettingsGroup.about => _about(context),
           SettingsGroup.appearance || SettingsGroup.users => const <Widget>[],
         };
@@ -1123,6 +1128,21 @@ class SettingsSection extends StatelessWidget {
     );
   }
 
+  // 桌面调试组：抓包 + 播放调试日记一级入口（复用关于页原两项）。
+  List<Widget> _debug(BuildContext context) => [
+    SettingsGroupHeader(tr('调试'), first: true),
+    SettingsCard(
+      children: [
+        _CaptureTile(open: open),
+        SettingsTile(
+          title: tr('播放调试日记'),
+          subtitle: tr('查看并复制运行与播放日志'),
+          onTap: () => open(tr('播放调试日记'), (_) => const DiaryView()),
+        ),
+      ],
+    ),
+  ];
+
   List<Widget> _about(BuildContext context) {
     final desktop = AppScope.formFactorOf(context) == FormFactor.window;
     final version = formatDisplayVersion(AppScope.of(context).version);
@@ -1161,18 +1181,19 @@ class SettingsSection extends StatelessWidget {
           ),
         ],
       ),
-      if (desktop) SettingsGroupHeader(tr('调试')),
-      SettingsCard(
-        children: [
-          SettingsTile(
-            title: tr('播放调试日记'),
-            subtitle: tr('查看并复制运行与播放日志'),
-            onTap: () => open(tr('播放调试日记'), (_) => const DiaryView()),
-          ),
-          // 抓包替换播放链追踪；电视端不做，入口隐藏。
-          if (!AppScope.of(context).television) _CaptureTile(open: open),
-        ],
-      ),
+      // 桌面调试入口已挪到设置菜单「调试」组，关于底部不再重复；
+      // 手机/电视关于页保持原样（抓包电视端隐藏）。
+      if (!desktop)
+        SettingsCard(
+          children: [
+            SettingsTile(
+              title: tr('播放调试日记'),
+              subtitle: tr('查看并复制运行与播放日志'),
+              onTap: () => open(tr('播放调试日记'), (_) => const DiaryView()),
+            ),
+            if (!AppScope.of(context).television) _CaptureTile(open: open),
+          ],
+        ),
       if (desktop && visibleLinks.isNotEmpty) SettingsGroupHeader(tr('相关链接')),
       for (final links in visibleLinks)
         SettingsCard(

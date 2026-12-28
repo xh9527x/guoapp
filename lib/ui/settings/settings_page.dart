@@ -251,6 +251,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ? tr('WebDAV 已配置 · 备份与清理')
             : tr('WebDAV、备份与缓存清理'),
       SettingsGroup.users => tr('当前：{0}', [store.profile.name]),
+      SettingsGroup.debug => tr('抓包与播放调试日记'),
       SettingsGroup.about =>
         scope.version.isEmpty
             ? tr('版本未知')
@@ -461,7 +462,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _desktop() {
     final groups = SettingsGroup.values
-        .where((g) => g.visibleFor(television: false))
+        .where((g) => g.visibleFor(television: false, window: true))
         .toList();
     final colors = Theme.of(context).colorScheme;
     return Column(
@@ -777,7 +778,11 @@ typedef _SettingIndexEntry = ({
 
 class _DesktopSettingsDialogState extends State<_DesktopSettingsDialog> {
   static final _groups = SettingsGroup.values
-      .where((g) => g.visibleFor(television: false) && g != SettingsGroup.users)
+      .where(
+        (g) =>
+            g.visibleFor(television: false, window: true) &&
+            g != SettingsGroup.users,
+      )
       .toList(growable: false);
 
   ResourceSettingsEditor? _editor;
@@ -950,10 +955,16 @@ class _DesktopSettingsDialogState extends State<_DesktopSettingsDialog> {
       keywords: tr('版本 启动时检查更新 匿名使用统计 关于'),
     ),
     (
-      group: SettingsGroup.about,
-      title: tr('播放调试日记'),
-      keywords: tr('日志 调试 关于 GitHub Telegram'),
+      group: SettingsGroup.appearance,
+      title: tr('点击关闭按钮'),
+      keywords: tr('托盘 关闭 最小化 窗口 通知区域 后台运行'),
     ),
+    (
+      group: SettingsGroup.debug,
+      title: tr('抓包'),
+      keywords: tr('抓包 日志 调试 请求 响应'),
+    ),
+    (group: SettingsGroup.debug, title: tr('播放调试日记'), keywords: tr('日志 调试 抓包')),
   ];
 
   @override
