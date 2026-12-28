@@ -7,6 +7,7 @@ import '../../app_language.dart';
 import '../../content_translation.dart';
 import '../../core_bridge.dart';
 import '../../drama_feed.dart';
+import '../../grid_layout.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../../source_catalog.dart';
@@ -18,6 +19,7 @@ import '../widgets/bar_button.dart';
 import '../widgets/desktop_page_header.dart';
 import '../widgets/drama_grid.dart';
 import '../widgets/follow_button.dart';
+import '../widgets/grid_layout_buttons.dart';
 import '../widgets/motion/motion_widgets.dart';
 import '../widgets/status_view.dart';
 
@@ -276,7 +278,26 @@ class _CategoriesPageState extends State<CategoriesPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (desktop)
-              DesktopPageHeader(title: tr('分类'), actions: [?refreshAction]),
+              DesktopPageHeader(
+                title: tr('分类'),
+                actions: [
+                  // 桌面分类页列数（自动+1-8）与封面比例（5 档），
+                  // 与发现页同一按站源存储，互改同步；手机不加。
+                  if (catalog != null) ...[
+                    GridColumnsButton(
+                      store: store,
+                      sourceId: catalog.source.id,
+                      appearance: BarAppearance.plain,
+                    ),
+                    CoverRatioButton(
+                      store: store,
+                      sourceId: catalog.source.id,
+                      appearance: BarAppearance.plain,
+                    ),
+                  ],
+                  ?refreshAction,
+                ],
+              ),
             Expanded(
               child: catalog == null || feed == null
                   ? StatusView(
@@ -287,50 +308,74 @@ class _CategoriesPageState extends State<CategoriesPage> {
                       icon: Icons.public_off_rounded,
                     )
                   : ListenableBuilder(
-                      listenable: feed,
-                      builder: (context, _) => AutoLoadMore(
-                        feed: feed,
-                        child: CustomScrollView(
-                          controller: _scroll,
-                          dragStartBehavior: AppScope.dragStartOf(context),
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          slivers: [
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                inset,
-                                desktop
-                                    ? DesktopPageHeader.contentGap(
-                                        hasFilters: false,
-                                      )
-                                    : 8,
-                                inset,
-                                0,
-                              ),
-                              sliver: SliverToBoxAdapter(
-                                child: StaggeredEntrance(
-                                  trigger: _entranceEpoch,
-                                  offsetY: 14,
-                                  child: AnimatedSize(
-                                    duration: Motion.of(context, Motion.medium),
-                                    curve: Motion.enter,
-                                    alignment: Alignment.topLeft,
-                                    child: ListenableBuilder(
-                                      listenable: _translationListenable,
-                                      builder: (context, _) =>
-                                          _buildTags(catalog.categories),
+                      listenable: Listenable.merge([
+                        store.gridLayoutChanges,
+                        _repository!.catalogUpdates.coverAspectChanges,
+                      ]),
+                      builder: (context, _) {
+                        final layout = desktop
+                            ? store.gridLayoutFor(catalog.source.id)
+                            : null;
+                        final coverAspect = desktop
+                            ? coverAspectFor(
+                                layout!.coverFit,
+                                _repository!.catalogUpdates.coverAspect(
+                                  catalog.source.id,
+                                ),
+                              )
+                            : 2 / 3;
+                        return ListenableBuilder(
+                          listenable: feed,
+                          builder: (context, _) => AutoLoadMore(
+                            feed: feed,
+                            child: CustomScrollView(
+                              controller: _scroll,
+                              dragStartBehavior: AppScope.dragStartOf(context),
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              slivers: [
+                                SliverPadding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    inset,
+                                    desktop
+                                        ? DesktopPageHeader.contentGap(
+                                            hasFilters: false,
+                                          )
+                                        : 8,
+                                    inset,
+                                    0,
+                                  ),
+                                  sliver: SliverToBoxAdapter(
+                                    child: StaggeredEntrance(
+                                      trigger: _entranceEpoch,
+                                      offsetY: 14,
+                                      child: AnimatedSize(
+                                        duration: Motion.of(
+                                          context,
+                                          Motion.medium,
+                                        ),
+                                        curve: Motion.enter,
+                                        alignment: Alignment.topLeft,
+                                        child: ListenableBuilder(
+                                          listenable: _translationListenable,
+                                          builder: (context, _) =>
+                                              _buildTags(catalog.categories),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
+                                ..._buildContentSlivers(
+                                  feed,
+                                  inset,
+                                  catalog.source.id,
+                                  layout,
+                                  coverAspect,
+                                ),
+                              ],
                             ),
-                            ..._buildContentSlivers(
-                              feed,
-                              inset,
-                              catalog.source.id,
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      },
                     ),
             ),
           ],
@@ -402,6 +447,8 @@ class _CategoriesPageState extends State<CategoriesPage> {
     DramaFeed feed,
     double inset,
     String sourceId,
+    GridLayout? layout,
+    double coverAspect,
   ) {
     final items = feed.items;
     return [
@@ -412,6 +459,8 @@ class _CategoriesPageState extends State<CategoriesPage> {
                   ? DramaGridSkeleton(
                       key: const ValueKey('loading'),
                       padding: EdgeInsets.fromLTRB(inset, 18, inset, 0),
+                      layout: layout,
+                      coverAspect: coverAspect,
                     )
                   : feed.error.isNotEmpty
                   ? StatusView(
@@ -436,6 +485,8 @@ class _CategoriesPageState extends State<CategoriesPage> {
             : SliverPadding(
                 padding: EdgeInsets.fromLTRB(inset, 18, inset, 0),
                 sliver: DramaSliverGrid(
+                  layout: layout,
+                  coverAspect: coverAspect,
                   items: items,
                   watchedOf: (drama) => widget.store.watched(drama.id) != null,
                   showScore: true,

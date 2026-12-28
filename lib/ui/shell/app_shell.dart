@@ -781,7 +781,9 @@ class AppShellState extends State<AppShell>
     );
     return [
       if (store.canBrowse) ...[
-        tab(AppTab.explore),
+        // 桌面侧栏序：分类、搜索、发现（排行榜紧随发现）。
+        // 只改展示序，enum/index/手机底栏不动，启动默认页仍发现。
+        tab(AppTab.categories),
         if (source.isNotEmpty) ...[
           page(
             'search',
@@ -790,7 +792,7 @@ class AppShellState extends State<AppShell>
             (_) => SearchPage(store: store, source: SourceSite.byId(source)),
           ),
         ],
-        tab(AppTab.categories),
+        tab(AppTab.explore),
         if (currentBoards.isNotEmpty)
           page(
             'ranking',
