@@ -725,7 +725,7 @@ class LocalStore extends ChangeNotifier {
     return _queue(() async {
       _requireAdmin();
       if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
-      final merged = {...order, ...sourceOrder}.take(100).toList();
+      final merged = {...order, ...sourceOrder}.take(500).toList();
       await _saveSettings({..._settings, 'sourceOrder': merged});
     });
   }
@@ -738,6 +738,8 @@ class LocalStore extends ChangeNotifier {
         _ => null,
       };
 
+  /// 首次安装语义：已有记录不刷新（升级/重装不跳位）；
+  /// 新装模块追加到自定义顺序表尾部，已在表中不动。
   Future<void> recordModuleInstalled(String id) {
     if (!validSourceId(id)) {
       return Future.error(StateError(tr('站源无效')));
@@ -746,11 +748,34 @@ class LocalStore extends ChangeNotifier {
     return _queue(() async {
       _requireAdmin();
       if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
-      final times = {
-        ..._map(_settings['moduleInstalledAt']),
-        id: DateTime.now().millisecondsSinceEpoch,
-      };
-      await _saveSettings({..._settings, 'moduleInstalledAt': times});
+      final times = {..._map(_settings['moduleInstalledAt'])};
+      times.putIfAbsent(id, () => DateTime.now().millisecondsSinceEpoch);
+      final order = sourceOrder;
+      await _saveSettings({
+        ..._settings,
+        'moduleInstalledAt': times,
+        if (!order.contains(id))
+          'sourceOrder': [...order, id].take(500).toList(),
+      });
+    });
+  }
+
+  /// 恢复安装用：只补顺序表尾部，不写安装时间
+  /// （无记录老模块的时间由导入时合成，见 _installBackup）。
+  Future<void> ensureSourceOrderTail(String id) {
+    if (!validSourceId(id)) {
+      return Future.error(StateError(tr('站源无效')));
+    }
+    final epoch = _epoch;
+    return _queue(() async {
+      _requireAdmin();
+      if (epoch != _epoch) throw StateError(tr('当前用户已变更，请重试'));
+      final order = sourceOrder;
+      if (order.contains(id)) return;
+      await _saveSettings({
+        ..._settings,
+        'sourceOrder': [...order, id].take(500).toList(),
+      });
     });
   }
 
@@ -1993,6 +2018,27 @@ class LocalStore extends ChangeNotifier {
         'dramaSkips': _cleanDramaSkips(settings['dramaSkips']),
       };
     }
+    final installedIds = modules.where(validSourceId).toSet();
+    final completedOrder = () {
+      final outside =
+          [
+            for (final id in installedIds)
+              if (!sourceOrder.contains(id)) id,
+          ]..sort((a, b) {
+            final atA = moduleInstalledAt(a), atB = moduleInstalledAt(b);
+            if (atA == null && atB == null) return a.compareTo(b);
+            if (atA == null) return 1;
+            if (atB == null) return -1;
+            return atA.compareTo(atB);
+          });
+      return [
+        for (final id in sourceOrder)
+          if (installedIds.contains(id)) id,
+        ...outside,
+        for (final id in sourceOrder)
+          if (!installedIds.contains(id)) id,
+      ].take(500).toList();
+    }();
     final content = jsonEncode({
       'schema': 1,
       'app': 'zhenguojian',
@@ -2006,25 +2052,38 @@ class LocalStore extends ChangeNotifier {
       'dock': dockPreferences.toJson(),
       'header': headerPreferences.toJson(),
       'forceLogin': forceLogin,
-      'sourceSwitches': _map(_settings['sourceSwitches']),
+      // 开关只保留已安装模块与可用站源，清掉已卸载残留（先撞上限的是它）。
+      'sourceSwitches': {
+        for (final entry in _map(_settings['sourceSwitches']).entries)
+          if (installedIds.contains(entry.key) ||
+              SourceSite.isAvailable(entry.key))
+            entry.key: entry.value,
+      },
       // 补全为全部已安装模块的完整顺序：顺序表内按表序，表外按
-      // 已安装列表序追加，恢复后自定义顺序完全复原（上限 100 同校验）。
-      'sourceOrder': () {
-        final installed = modules.where(validSourceId).toSet();
-        return [
-          for (final id in sourceOrder)
-            if (installed.contains(id)) id,
-          for (final id in installed)
-            if (!sourceOrder.contains(id)) id,
-          for (final id in sourceOrder)
-            if (!installed.contains(id)) id,
-        ].take(100).toList();
-      }(),
+      // 安装时间升序追加（无记录垫尾按 id），不再冻结 id 字母序。
+      'sourceOrder': completedOrder,
       'sourcePickerSort': sourcePickerSort.name,
       'sourcePickerDescending': sourcePickerDescending,
-      'moduleInstalledAt': _map(_settings['moduleInstalledAt']),
-      'modules': modules.where(validSourceId).toSet().toList(),
-      'modulePackages': [for (final entry in modulePackages) entry.toJson()],
+      'moduleInstalledAt': {
+        for (final entry in _map(_settings['moduleInstalledAt']).entries)
+          if (installedIds.isEmpty || installedIds.contains(entry.key))
+            entry.key: entry.value,
+      },
+      'modules': [
+        for (final id in completedOrder)
+          if (installedIds.contains(id)) id,
+        for (final id in installedIds)
+          if (!completedOrder.contains(id)) id,
+      ],
+      'modulePackages': [
+        for (final entry
+            in [...modulePackages]..sort(
+              (a, b) => completedOrder
+                  .indexOf(a.id)
+                  .compareTo(completedOrder.indexOf(b.id)),
+            ))
+          entry.toJson(),
+      ],
       'libraries': libraries,
     });
     if (utf8.encode(content).length > 8 * 1024 * 1024) {
@@ -2080,7 +2139,7 @@ class LocalStore extends ChangeNotifier {
     }
     if (data['sourceSwitches'] case final Object switches) {
       if (switches is! Map ||
-          switches.length > 100 ||
+          switches.length > 500 ||
           switches.entries.any(
             (entry) =>
                 entry.key is! String ||
@@ -2092,21 +2151,21 @@ class LocalStore extends ChangeNotifier {
     }
     if (data['sourceOrder'] case final Object order) {
       if (order is! List ||
-          order.length > 100 ||
+          order.length > 500 ||
           order.any((id) => id is! String || !validSourceId(id))) {
         throw FormatException(tr('备份站源顺序无效'));
       }
     }
     if (data['modules'] case final Object modules) {
       if (modules is! List ||
-          modules.length > 100 ||
+          modules.length > 500 ||
           modules.any((id) => id is! String || !validSourceId(id))) {
         throw FormatException(tr('备份模块列表无效'));
       }
     }
     if (data['modulePackages'] case final Object packages) {
       if (packages is! List ||
-          packages.length > 100 ||
+          packages.length > 500 ||
           packages.any(
             (entry) =>
                 entry is! Map ||
@@ -2121,6 +2180,19 @@ class LocalStore extends ChangeNotifier {
                 (entry.containsKey('adult') && entry['adult'] is! bool),
           )) {
         throw FormatException(tr('备份模块文件无效'));
+      }
+    }
+    if (data['moduleInstalledAt'] case final Object times) {
+      if (times is! Map ||
+          times.length > 500 ||
+          times.entries.any(
+            (entry) =>
+                entry.key is! String ||
+                !validSourceId(entry.key as String) ||
+                entry.value is! int ||
+                (entry.value as int) <= 0,
+          )) {
+        throw FormatException(tr('备份模块安装时间无效'));
       }
     }
     final libraries = data['libraries'] as Map;
@@ -2198,6 +2270,81 @@ class LocalStore extends ChangeNotifier {
   Future<void> _installBackup(Map<String, dynamic> data) async {
     final profiles = _readProfiles(data['profiles']);
     final libraries = data['libraries'] as Map;
+    // 顺序/时间/开关合并而非整表替换：备份为准，本机独有已装模块
+    // 保留原记录；已卸载残留开关清掉。
+    final backupModules = <String>{
+      if (data['modules'] case final List modules)
+        ...modules.whereType<String>(),
+      if (data['modulePackages'] case final List packages)
+        for (final entry in packages)
+          if (entry is Map && entry['id'] is String) entry['id'] as String,
+    };
+    final backupOrder = [
+      if (data['sourceOrder'] case final List order)
+        ...order.whereType<String>(),
+    ];
+    final mergedOrder = data.containsKey('sourceOrder')
+        ? [
+            ...{...backupOrder},
+            for (final id in sourceOrder)
+              if (!backupOrder.contains(id) && SourceSite.isAvailable(id)) id,
+          ].take(500).toList()
+        : null;
+    final backupTimes = <String, int>{
+      if (data['moduleInstalledAt'] case final Map times)
+        for (final entry in times.entries)
+          if (entry.key is String && entry.value is int)
+            entry.key as String: entry.value as int,
+    };
+    final mergedTimes = () {
+      if (!data.containsKey('moduleInstalledAt') && backupModules.isEmpty) {
+        return null;
+      }
+      final times = <String, int>{
+        for (final entry in _map(_settings['moduleInstalledAt']).entries)
+          if (entry.value is int &&
+              SourceSite.isAvailable(entry.key) &&
+              !backupModules.contains(entry.key))
+            entry.key: entry.value as int,
+        ...backupTimes,
+      };
+      // 备份内无记录模块合成最早时间：锚点为备份内最早记录之前，
+      // 按备份顺序间隔 1 秒，不再盖恢复时刻冲到最前。
+      final missing = [
+        for (final id in mergedOrder ?? backupOrder)
+          if (backupModules.contains(id) && !times.containsKey(id)) id,
+        for (final id in backupModules)
+          if (!times.containsKey(id) &&
+              !(mergedOrder ?? backupOrder).contains(id))
+            id,
+      ];
+      if (missing.isNotEmpty) {
+        final anchor = backupTimes.values.isNotEmpty
+            ? backupTimes.values.reduce((a, b) => a < b ? a : b)
+            : (times.values.isNotEmpty
+                  ? times.values.reduce((a, b) => a < b ? a : b)
+                  : DateTime.now().millisecondsSinceEpoch);
+        for (var i = 0; i < missing.length; i++) {
+          times[missing[i]] = anchor - (missing.length - i) * 1000;
+        }
+      }
+      return times;
+    }();
+    final mergedSwitches = data.containsKey('sourceSwitches')
+        ? {
+            for (final entry in _map(_settings['sourceSwitches']).entries)
+              if (SourceSite.isAvailable(entry.key) &&
+                  !(data['sourceSwitches'] as Map? ?? {}).containsKey(
+                    entry.key,
+                  ))
+                entry.key: entry.value,
+            for (final entry in (data['sourceSwitches'] as Map? ?? {}).entries)
+              if (entry.key is String &&
+                  (backupModules.contains(entry.key) ||
+                      SourceSite.isAvailable(entry.key as String)))
+                entry.key: entry.value,
+          }
+        : null;
     final contents = <String, Object?>{
       _settingsFile: {
         ..._settings,
@@ -2210,16 +2357,14 @@ class LocalStore extends ChangeNotifier {
           'themeColor': color.name,
         for (final key in _backupFlagDefaults.keys)
           if (data[key] case final bool value) key: value,
-        if (data['sourceSwitches'] case final Map switches)
-          'sourceSwitches': switches,
-        if (data['sourceOrder'] case final List order) 'sourceOrder': order,
+        'sourceSwitches': ?mergedSwitches,
+        'sourceOrder': ?mergedOrder,
         if (data['sourcePickerSort'] case final String sort
             when const {'custom', 'name', 'date', 'type'}.contains(sort))
           'sourcePickerSort': sort,
         if (data['sourcePickerDescending'] case final bool descending)
           'sourcePickerDescending': descending,
-        if (data['moduleInstalledAt'] case final Map times)
-          'moduleInstalledAt': times,
+        'moduleInstalledAt': ?mergedTimes,
         if (data['blurCoversLaunch'] case final String mode)
           'blurCoversLaunch': mode
         else if (data['blurCoversOnLaunch'] case final bool launch)
@@ -2267,14 +2412,19 @@ class LocalStore extends ChangeNotifier {
     }
     await _removeLegacy();
     await _initialize();
+    int orderIndex(String id) {
+      final index = (mergedOrder ?? const <String>[]).indexOf(id);
+      return index < 0 ? 1 << 30 : index;
+    }
+
     _restoredModules = [
       if (data['modules'] case final List modules) ...modules.cast<String>(),
-    ];
+    ]..sort((a, b) => orderIndex(a).compareTo(orderIndex(b)));
     _restoredModulePackages = [
       if (data['modulePackages'] case final List packages)
         for (final entry in packages)
           BackupModulePackage.fromJson(Map<String, dynamic>.from(entry as Map)),
-    ];
+    ]..sort((a, b) => orderIndex(a.id).compareTo(orderIndex(b.id)));
     _epoch++;
     _notify();
   }

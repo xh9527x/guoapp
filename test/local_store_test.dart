@@ -579,8 +579,86 @@ void main() {
                   ),
                 )
                 as Map;
-        // 表内在前，表外按已安装列表序补全，恢复后顺序完全复原。
-        expect(backup['sourceOrder'], ['guipian', 'hongguo', 'extra1']);
+        // 表内在前，表外无安装记录垫尾按 id，恢复后顺序完全复原。
+        expect(backup['sourceOrder'], ['guipian', 'extra1', 'hongguo']);
+      },
+    );
+
+    test(
+      'install time is first-install and new modules join the order',
+      () async {
+        installSourceFixture();
+        final store = await _open();
+        await store.setSourceOrder(['guipian']);
+        await store.recordModuleInstalled('hongguo');
+        final first = store.moduleInstalledAt('hongguo');
+        expect(first, isNotNull);
+        expect(store.sourceOrder, ['guipian', 'hongguo']);
+        await store.recordModuleInstalled('hongguo');
+        expect(store.moduleInstalledAt('hongguo'), first);
+        expect(store.sourceOrder, ['guipian', 'hongguo']);
+      },
+    );
+
+    test(
+      'restore synthesizes missing times and merges local records',
+      () async {
+        installSourceFixture();
+        final store = await _open();
+        await store.recordModuleInstalled('guipian');
+        final localTime = store.moduleInstalledAt('guipian');
+        await store.setSourceOrder(['guipian']);
+        final backup = jsonDecode(await store.exportBackup()) as Map;
+        backup['modules'] = ['hongguo', 'javtifulx'];
+        backup['modulePackages'] = [];
+        backup['sourceOrder'] = ['javtifulx', 'hongguo'];
+        backup['moduleInstalledAt'] = {'hongguo': 1700000000000};
+        backup['sourceSwitches'] = {'hongguo': false, 'awtb': true};
+        await store.importBackup(jsonEncode(backup));
+        // 无记录模块合成备份内最早记录之前 1 秒，不盖恢复时刻。
+        expect(store.moduleInstalledAt('javtifulx'), 1699999999000);
+        expect(store.moduleInstalledAt('hongguo'), 1700000000000);
+        // 本机独有模块的时间与顺序位置保留，残留开关清掉。
+        expect(store.moduleInstalledAt('guipian'), localTime);
+        expect(store.sourceOrder, ['javtifulx', 'hongguo', 'guipian']);
+        expect(store.sourceEnabled('hongguo'), isFalse);
+        final exported = jsonDecode(await store.exportBackup()) as Map;
+        expect(
+          (exported['sourceSwitches'] as Map).containsKey('awtb'),
+          isFalse,
+        );
+        // 恢复弹窗列表按自定义顺序，不是 id 字母序。
+        expect(store.takeRestoredModules(), ['javtifulx', 'hongguo']);
+      },
+    );
+
+    test(
+      'export completes order by install time, backup limits are 500',
+      () async {
+        installSourceFixture();
+        final store = await _open();
+        final backup = jsonDecode(await store.exportBackup()) as Map;
+        backup['modules'] = ['hongguo', 'extra1'];
+        backup['modulePackages'] = [];
+        backup['sourceOrder'] = <String>[];
+        backup['moduleInstalledAt'] = {'hongguo': 2000, 'extra1': 1000};
+        await store.importBackup(jsonEncode(backup));
+        final exported =
+            jsonDecode(
+                  await store.exportBackup(
+                    modules: const ['hongguo', 'extra1'],
+                  ),
+                )
+                as Map;
+        expect(exported['sourceOrder'], ['extra1', 'hongguo']);
+        expect(exported['modules'], ['extra1', 'hongguo']);
+        backup['modules'] = [for (var i = 0; i < 101; i++) 'm$i'];
+        expect(() => store.validateBackup(jsonEncode(backup)), returnsNormally);
+        backup['moduleInstalledAt'] = {'hongguo': 'x'};
+        expect(
+          () => store.validateBackup(jsonEncode(backup)),
+          throwsFormatException,
+        );
       },
     );
 
@@ -593,12 +671,12 @@ void main() {
                 ),
               )
               as Map;
-      expect(backup['modules'], ['hongguo', 'guipian']);
+      expect(backup['modules'], ['guipian', 'hongguo']);
       expect(store.takeRestoredModules(), isEmpty);
 
       await store.importBackup(jsonEncode(backup));
 
-      expect(store.takeRestoredModules(), ['hongguo', 'guipian']);
+      expect(store.takeRestoredModules(), ['guipian', 'hongguo']);
       expect(store.takeRestoredModules(), isEmpty);
     });
 

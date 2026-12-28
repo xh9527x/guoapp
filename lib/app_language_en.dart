@@ -195,6 +195,7 @@ const englishTexts = <String, String>{
   '备份站源顺序无效': 'Invalid source order in backup',
   '备份模块列表无效': 'Invalid module list in backup',
   '备份模块文件无效': 'Invalid module files in backup',
+  '备份模块安装时间无效': 'Invalid module install times in backup',
   '备份记录过多': 'Too many records in backup',
   '备份追剧状态无效': 'Invalid follow state in backup',
   '备份搜索记录无效': 'Invalid search history in backup',

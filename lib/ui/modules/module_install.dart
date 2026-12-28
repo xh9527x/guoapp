@@ -24,9 +24,11 @@ Future<String?> applyModuleInstall(
   final id = await repository.installModule(module.token);
   if (bundled) repository.bundledUpdates.afterInstall();
   try {
-    // 恢复批量重装保留备份里的原始安装时间，不覆盖成恢复时刻；
-    // 无记录的老模块仍记当前时间。手动安装/升级照常刷新。
-    if (!preserveInstalledAt || store.moduleInstalledAt(id) == null) {
+    // 恢复批量重装保留备份里的安装时间（无记录的已在导入时合成），
+    // 不盖恢复时刻；手动安装记首次时间，升级不刷新。
+    if (preserveInstalledAt) {
+      await store.ensureSourceOrderTail(id);
+    } else {
       await store.recordModuleInstalled(id);
     }
   } catch (_) {
@@ -178,12 +180,19 @@ Future<void> offerRestoredModules(
     );
     return;
   }
-  final missing = [
-    for (final id in wanted)
-      if (!installed.contains(id)) id,
-    for (final id in embedded.keys)
-      if (!installed.contains(id) && !wanted.contains(id)) id,
-  ];
+  final orderIndex = {
+    for (var i = 0; i < store.sourceOrder.length; i++) store.sourceOrder[i]: i,
+  };
+  final missing =
+      [
+        for (final id in wanted)
+          if (!installed.contains(id)) id,
+        for (final id in embedded.keys)
+          if (!installed.contains(id) && !wanted.contains(id)) id,
+      ]..sort(
+        (a, b) =>
+            (orderIndex[a] ?? 1 << 30).compareTo(orderIndex[b] ?? 1 << 30),
+      );
   // 仓库读不到时，备份里带文件的模块照样能装。
   final latest = <String, ModuleIndexEntry>{};
   var indexFailed = false;
@@ -217,7 +226,10 @@ Future<void> offerRestoredModules(
     for (final id in missing)
       if (!latest.containsKey(id) && !embedded.containsKey(id)) id,
   ];
-  final allEntries = [...embeddedEntries, ...entries];
+  final entryById = {
+    for (final entry in [...embeddedEntries, ...entries]) entry.id: entry,
+  };
+  final allEntries = [for (final id in missing) ?entryById[id]];
   if (allEntries.isEmpty ||
       !context.mounted ||
       !store.profile.admin ||
